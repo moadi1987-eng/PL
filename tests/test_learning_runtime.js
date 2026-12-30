@@ -255,7 +255,7 @@ const autoFillContext = {
   gG: () => autoStore,
   sG: () => { autoSaved += 1; },
   autoSync: () => { autoSynced += 1; },
-  aiReadyMatch: () => true,
+  guessReadyMatch: () => true,
   _hasGuess: (guess) => Boolean(guess && guess.hs != null && guess.as != null),
   _rndGoal: () => randomGoals.shift(),
 };
@@ -352,6 +352,13 @@ const currentLaLigaHtml = renderAi('laliga', '2026-27', false);
 assert.match(currentLaLigaHtml, /aihero|MD1 hit rate/);
 assert.match(currentLaLigaHtml, /Model Test|60%/);
 assert.match(renderAi('pl', '2026-27', false), /aihero|GW1 hit rate/);
+assert.match(renderAi('pl', '2026-27', false), /Awaiting the first paired results/);
+const pairedBox = {winner_correct:3, exact_correct:1, points:14, outcome_brier:.62};
+aiRenderContext.LEARNING_HISTORY.pl.trial_by_season = {
+  '2026-27': {total:6, active:pairedBox, trial:{...pairedBox, exact_correct:2}},
+};
+assert.match(renderAi('pl', '2026-27', false), /Active.*3\/6.*1\/6.*Trial.*2\/6.*6 paired results/);
+assert.doesNotMatch(renderAi('pl', '2025-26', true), /6 paired results/);
 assert.match(renderAi('wc', '2026', false), /aihero|Day1 hit rate/);
 assert.strictEqual(renderContext.aiStatusNumber(null), null);
 assert.strictEqual(renderContext.aiStatusNumber(undefined), null);

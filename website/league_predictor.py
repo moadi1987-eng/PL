@@ -339,7 +339,55 @@ def _v4_pick(lam_h, lam_a, probabilities, draw_rate):
 
 
 def _team_strength(team, attack_key, defense_key):
-    return (_number(team.get(attack_key), 1000.0) + _number(team.get(defense_key), 1000.0)) / 2
+    return sum(_number(team.get(key), 1000.0) or 1000.0 for key in (attack_key, defense_key)) / 2
+
+
+def team_concession_rates(players):
+    # The same chances count against each defender. Use only time in goal.
+    totals = {}
+    for player in players:
+        if player.get("element_type") != 1 or player.get("expected_goals_conceded") is None:
+            continue
+        minutes = _number(player.get("minutes"))
+        conceded = _number(player.get("expected_goals_conceded"), -1)
+        if minutes > 0 and conceded >= 0:
+            team = player["team"]
+            goals, played = totals.get(team, (0, 0))
+            totals[team] = goals + conceded, played + minutes
+    return {team: round(goals * 90 / played, 2) for team, (goals, played) in totals.items()}
+
+
+def _defence(team, recent):
+    rate = _number(team.get("xgc"), -1)
+    if team.get("xgc_source") == "keeper90" and 0 <= rate <= 5:
+        return 0.6 * recent + 0.4 * rate
+    return recent
+
+
+def _percentages(outcomes):
+    home = round(outcomes["home"] * 100, 1)
+    draw = round(outcomes["draw"] * 100, 1)
+    return {"home": home, "draw": draw, "away": round(100 - home - draw, 1)}
+
+
+def _trial_forecast(lam_h, lam_a, prior, draw_rate, conflict, rule):
+    # Separate trial: shrink noisy goal estimates toward the pre-round league
+    # average, then shift mass toward draws and the outsider on mixed signals.
+    n = len(prior)
+    home_mean = (sum(_number(f["hs"]) for f in prior) + 14) / (n + 10)
+    away_mean = (sum(_number(f["as"]) for f in prior) + 12) / (n + 10)
+    grid, raw = _poisson_grid(.7 * lam_h + .3 * home_mean, .7 * lam_a + .3 * away_mean)
+    odds = dict(raw)
+    draw_prior = (sum(f["hs"] == f["as"] for f in prior) + 2.6) / (n + 10)
+    odds["draw"] = .65 * raw["draw"] + .20 * draw_prior + .15 * draw_rate
+    favorite, outsider = sorted(("home", "away"), key=raw.get, reverse=True)
+    shift = .20 * conflict * (raw[favorite] - raw[outsider])
+    odds[favorite] -= shift
+    odds[outsider] += shift
+    total = sum(odds.values())
+    odds = {side: p / total for side, p in odds.items()}
+    pick = _expected_points_pick(_reweight_score_grid(grid, raw, odds), odds, rule)
+    return pick, _percentages(odds)
 
 
 def _has_usable_availability(team):
@@ -369,19 +417,22 @@ def predict_league_snapshot(fixture, fixtures, teams, model, league):
         "goals_trend": _clip((home["trend"] - away["trend"]) / 3, -1, 1),
         "upset": _clip((away["form"] - home["form"]) * 0.25, -1, 1),
         "clean_sheet": _clip(home["clean"] - away["clean"], -1, 1),
-        "draw_tendency": _clip(away["draw"] - home["draw"], -1, 1),
+        "draw_tendency": 0.0,  # A tendency to draw isn't a directional advantage.
     }
     weights = model["factors"]
     home_factor = 1.0 + sum(weights[key] * max(edge, 0) for key, edge in factor_edges.items())
     away_factor = 1.0 + sum(weights[key] * max(-edge, 0) for key, edge in factor_edges.items())
     factor_home = home_factor / (home_factor + away_factor)
     closeness = 1 - abs(factor_home - (1 - factor_home))
-    factor_draw = _clip(0.10 + 0.18 * closeness + 0.15 * ((home["draw"] + away["draw"]) / 2), 0.10, 0.34)
+    draw_rate = (home["draw"] + away["draw"]) / 2
+    conflict = max(0.0, -factor_edges["position"] * factor_edges["form"])
+    draw_signal = (draw_rate - .25) * min(home["played"], away["played"]) / 5
+    factor_draw = _clip(.14 + .18 * closeness + (.15 + weights["draw_tendency"]) * draw_signal, .10, .42)
     factor_home *= 1 - factor_draw
     factor_away = 1 - factor_home - factor_draw
     strength_shift = _clip((home_strength - away_strength) / 900, -0.35, 0.35)
-    lam_h = 0.30 * home["gf"] + 0.25 * away["ga"] + 0.15 * home["home_gf"] + 0.15 * home["trend"] + 0.15 * (1.35 + strength_shift)
-    lam_a = 0.30 * away["gf"] + 0.25 * home["ga"] + 0.15 * away["away_gf"] + 0.15 * away["trend"] + 0.15 * (1.15 - strength_shift)
+    lam_h = 0.30 * home["gf"] + 0.25 * _defence(away_team, away["ga"]) + 0.15 * home["home_gf"] + 0.15 * home["trend"] + 0.15 * (1.35 + strength_shift)
+    lam_a = 0.30 * away["gf"] + 0.25 * _defence(home_team, home["ga"]) + 0.15 * away["away_gf"] + 0.15 * away["trend"] + 0.15 * (1.15 - strength_shift)
     calibration = model["calibration"]
     lam_h = _clip(lam_h * calibration["goal_mult"] + calibration["home_goal_bias"], 0.30, 4.40)
     lam_a = _clip(lam_a * calibration["goal_mult"] + calibration["away_goal_bias"], 0.30, 4.40)
@@ -392,21 +443,26 @@ def predict_league_snapshot(fixture, fixtures, teams, model, league):
         "away": factor_away * 0.4 + poisson["away"] * 0.6,
     }
     probabilities["draw"] *= calibration["draw_bias"]
+    # Disagreement between form and table position reduces the favorite's edge.
+    swing = conflict * weights["upset"] * (probabilities["home"] - probabilities["away"])
+    probabilities["home"] -= swing
+    probabilities["away"] += swing
     total = sum(probabilities.values())
     probabilities = {key: value / total for key, value in probabilities.items()}
     adjusted_grid = _reweight_score_grid(grid, poisson, probabilities)
     rule = competition_rule(league, fixture)
-    shown_home = round(probabilities["home"] * 100, 1)
-    shown_draw = round(probabilities["draw"] * 100, 1)
-    shown_away = round(100.0 - shown_home - shown_draw, 1)
+    trial, trial_probabilities = _trial_forecast(lam_h, lam_a, prior, draw_rate, conflict, rule)
     return {
         "features": {"home": home, "away": away, "positions": {"home": positions.get(home_id), "away": positions.get(away_id)}},
         "factor_edges": factor_edges,
         "missing": {"squad_availability": not (_has_usable_availability(home_team) and _has_usable_availability(away_team))},
-        "probabilities": {"home": shown_home, "draw": shown_draw, "away": shown_away},
+        "probabilities": _percentages(probabilities),
+        "trial_probabilities": trial_probabilities,
+        "form_conflict": round(conflict, 3),
         "expected_home_goals": round(lam_h, 3),
         "expected_away_goals": round(lam_a, 3),
         "picks": {
+            "trial": trial,
             "baseline": _expected_points_pick(adjusted_grid, probabilities, rule),
             "v4": _v4_pick(lam_h, lam_a, probabilities, (home["draw"] + away["draw"]) / 2),
         },

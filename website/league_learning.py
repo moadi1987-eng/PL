@@ -4,12 +4,14 @@ import math
 import os
 import tempfile
 import uuid
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from numbers import Real
 
 
 STORE_VERSION = 1
+SHORTLIST_MIN_PCT = 55
+ROUND_SPAN_HOURS = 6 * 24
 LEDGER_VERSION = 1
 PENDING_VERSION = 2
 STATE_LOADED = "loaded"
@@ -324,7 +326,43 @@ def eligible_to_lock(fixture, now, lock_hours=36):
         seconds = (_utc(fixture["ko"]) - _utc(now)).total_seconds()
     except (TypeError, ValueError):
         return False
-    return 0 <= seconds <= lock_hours * 3600
+    return 0 < seconds <= lock_hours * 3600
+
+
+def rank_round(rows):
+    candidates = []
+    for row in rows:
+        active = row["active_strategy_at_lock"]
+        probs = _strategy_probabilities(row, active)
+        if not probs:
+            continue
+        winner = row["picks"][active]["winner"]
+        if probs[winner] >= SHORTLIST_MIN_PCT / 100:
+            candidates.append((-probs[winner], row["match_key"], row))
+    for rank, (_, _, row) in enumerate(sorted(candidates)[:5], 1):
+        row["shortlist_rank"] = rank
+
+
+def _round_windows(fixtures, snapshots, now, lock_hours):
+    # Only open a slate once. A rescheduled fixture can lock individually,
+    # but cannot change the original selection or create a second shortlist.
+    existing = {(s["season"], s.get("round")) for s in snapshots}
+    grouped = defaultdict(list)
+    for f in fixtures:
+        if f.get("e"):
+            grouped[(f["season"], f["e"])].append(f)
+    windows = {}
+    for key, games in grouped.items():
+        if key in existing or any(f.get("st") or f.get("fin") for f in games):
+            continue
+        try:
+            first = min(_utc(f["ko"]) for f in games if f.get("ko"))
+        except (TypeError, ValueError):
+            continue
+        hours = (first - _utc(now)).total_seconds() / 3600
+        if 0 < hours <= lock_hours:
+            windows[key] = hours + ROUND_SPAN_HOURS
+    return windows
 
 
 def _valid_pick(pick):
@@ -683,6 +721,15 @@ def _validate_snapshot(snapshot, league, fallback_id, lifecycle_store):
                 _state_error("invalid snapshot picks")
         if not legacy_compatibility and not _STRATEGIES.issubset(picks):
             _state_error("incomplete lifecycle snapshot picks")
+        if "trial" in picks:
+            try:
+                _probability_vector(snapshot.get("trial_probabilities"))
+            except ValueError as error:
+                raise StateConsistencyError("invalid trial probabilities") from error
+    if "shortlist_rank" in snapshot and not (
+        _nonnegative_int(snapshot["shortlist_rank"]) and 1 <= snapshot["shortlist_rank"] <= 5
+    ):
+        _state_error("invalid shortlist rank")
     for key in ("base_v3_prediction", "v4_shadow"):
         if key in snapshot and not pick_validator(snapshot[key]):
             _state_error("invalid legacy snapshot pick")
@@ -1091,6 +1138,21 @@ def atomic_save_json(path, value):
             os.unlink(tmp)
 
 
+def duplicate_fpl_keys(store):
+    # Early FPL fallbacks used 2025-26 IDs during 2026-27. Keep the records,
+    # but only count the official schedule's copy of the same game.
+    if store.get("league") != "pl":
+        return set()
+    rows = [s for s in store["matches"].values() if s.get("lock_verified") and s.get("kickoff_time")]
+    def signature(row):
+        return (row.get("round"), row["kickoff_time"], row.get("actual_home_score"), row.get("actual_away_score"))
+    official = {signature(s) for s in rows if s["season"] == "2026-27"
+                and str(s["source_fixture_id"]).isdigit() and int(s["source_fixture_id"]) > 380}
+    return {s["match_key"] for s in rows if s["season"] == "2025-26"
+            and str(s["source_fixture_id"]).isdigit() and 1 <= int(s["source_fixture_id"]) <= 380
+            and "2026-07" <= s["kickoff_time"] < "2027-07" and signature(s) in official}
+
+
 def evolve_competition_state(
     *, league, fixtures, store, model, snapshot_builder, model_trainer,
     now, lock_hours=36, minimum_samples=None,
@@ -1156,11 +1218,14 @@ def evolve_competition_state(
     model["applied_ledger_version"] = LEDGER_VERSION
     model["applied_match_keys"] = sorted(applied)
 
+    windows = _round_windows(normalized_fixtures, snapshots_by_key.values(), now, lock_hours) if league in {"pl", "laliga"} else {}
+    fresh_rounds = defaultdict(list)
     for fixture in normalized_fixtures:
         match_key = fixture["match_key"]
         if match_key in snapshots_by_key:
             continue
-        if not eligible_to_lock(fixture, now, lock_hours):
+        round_key = (fixture["season"], fixture.get("e"))
+        if not eligible_to_lock(fixture, now, windows.get(round_key, lock_hours)):
             counts["skipped"] += 1
             continue
         locked_round = fixture.get("e", fixture.get("day"))
@@ -1191,6 +1256,9 @@ def evolve_competition_state(
         })
         if league == "wc":
             snapshot["phase"] = locked_rule["key"]
+        elif round_key in windows:
+            snapshot["round_locked_at"] = timestamp
+            fresh_rounds[round_key].append(snapshot)
         preferred_storage_key = str(fixture["source_fixture_id"])
         storage_key = preferred_storage_key if preferred_storage_key not in store["matches"] else match_key
         store["matches"][storage_key] = snapshot
@@ -1198,11 +1266,18 @@ def evolve_competition_state(
         storage_keys_by_match[match_key] = storage_key
         counts["locked"] += 1
 
+    for slate in fresh_rounds.values():
+        rank_round(slate)
+
     comparison_rows = []
+    trial_rows = defaultdict(list)
+    duplicates = duplicate_fpl_keys(store)
     train_batch = []
     training_evidence = []
     for snapshot in store["matches"].values():
         match_key = snapshot["match_key"]
+        if match_key in duplicates:
+            continue
         if _is_unverified_legacy(snapshot) and snapshot.get("checked") is True:
             continue
         if not _is_unverified_legacy(snapshot):
@@ -1285,6 +1360,17 @@ def evolve_competition_state(
             comparison_rows.append({
                 **evidence_row,
             })
+        if "trial" in picks and probabilities is not None:
+            # Reuse paired scoring without entering the automatic promotion cohort.
+            active_at_lock = snapshot["active_strategy_at_lock"]
+            trial_rows[snapshot["season"]].append({
+                **evidence_row,
+                "picks": {"baseline": picks[active_at_lock], "v4": picks["trial"]},
+                "probabilities": {
+                    "baseline": _strategy_probabilities(evidence_row, active_at_lock),
+                    "v4": snapshot["trial_probabilities"],
+                },
+            })
         training_row = copy.deepcopy(snapshot)
         training_row["fixture"] = copy.deepcopy(stored_fixture)
         training_evidence.append(training_row)
@@ -1294,6 +1380,15 @@ def evolve_competition_state(
     stats = model.get("training_stats") if isinstance(model.get("training_stats"), dict) else {}
     calibration_evidence = stats.get("calibration_evidence") if isinstance(stats.get("calibration_evidence"), dict) else {}
     has_cumulative_evidence = calibration_evidence.get("matches", 0) > 0
+    # Rebuild only when the complete training set can be accounted for.
+    excluded_count = len(duplicates & applied)
+    if excluded_count and training_evidence and (
+        calibration_evidence.get("matches") == len(training_evidence) - len(train_batch) + excluded_count
+    ):
+        model.pop("training_stats", None)
+        model["meta"]["trained_matches"] = 0
+        model["training_bootstrap_pending"] = True
+        has_cumulative_evidence = False
     needs_bootstrap = (
         league in {"pl", "laliga"}
         and model.get("training_bootstrap_pending") is True
@@ -1341,7 +1436,7 @@ def evolve_competition_state(
     by_round = {}
     completeness_values = []
     for snapshot in store["matches"].values():
-        if not snapshot.get("checked"):
+        if not snapshot.get("checked") or snapshot["match_key"] in duplicates:
             continue
         if not _is_unverified_legacy(snapshot):
             _require_verified_current_lock(snapshot)
@@ -1392,6 +1487,14 @@ def evolve_competition_state(
         "current_season": current_season,
         "available_seasons": sorted(set(available_seasons + fixture_seasons)),
     }
+    if league in {"pl", "laliga"}:
+        history["trial_by_season"] = {}
+        for season, rows in trial_rows.items():
+            paired = comparison_summary(rows, "baseline", "v4")
+            history["trial_by_season"][season] = {
+                "total": paired["total"], "active": paired["models"]["baseline"],
+                "trial": paired["models"]["v4"],
+            }
     return store, model, history, counts
 
 

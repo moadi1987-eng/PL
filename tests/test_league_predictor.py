@@ -47,12 +47,12 @@ class LeaguePredictorTests(unittest.TestCase):
         ]
         self.target = {"id": 3, "e": 3, "h": 1, "a": 2, "hs": None, "as": None, "fin": False, "st": False, "ko": "2026-08-15T12:00:00Z"}
 
-    def test_snapshot_contains_two_deterministic_strategies(self):
+    def test_snapshot_contains_deterministic_strategies_and_trial(self):
         model = default_model_state("pl")
         first = predict_league_snapshot(self.target, self.history + [self.target], self.teams, model, "pl")
         second = predict_league_snapshot(self.target, self.history + [self.target], self.teams, model, "pl")
         self.assertEqual(first, second)
-        self.assertEqual({"baseline", "v4"}, set(first["picks"]))
+        self.assertEqual({"baseline", "v4", "trial"}, set(first["picks"]))
         self.assertAlmostEqual(100.0, sum(first["probabilities"].values()), places=1)
 
     def test_future_results_do_not_leak_into_snapshot(self):

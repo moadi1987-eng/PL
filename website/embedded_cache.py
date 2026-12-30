@@ -12,6 +12,24 @@ def load_embedded_json_variable(path, variable):
     return value
 
 
+def pl_season_data(cache, fpl, official):
+    # FPL rolls forward each summer and uses different fixture and club IDs
+    # from the official PL schedule. Never feed those IDs into a different season.
+    cached = cache.get("data", {})
+    archive = cached.get("2025-26") or fpl
+    games = archive.get("fix", [])
+    if not games or not archive.get("archive") or not all(
+        game.get("fin") and "2025-07" <= (game.get("ko") or "") < "2026-07" for game in games
+    ):
+        raise ValueError("missing Premier League 2025-26 archive")
+    if not official or not official.get("fix"):
+        official = cached.get("2026-27")
+        if not official or not official.get("fix"):
+            raise ValueError("missing Premier League official schedule and cache")
+        official = {**official, "teams": {int(k): v for k, v in official["teams"].items()}}
+    return {"2025-26": archive, "2026-27": official}
+
+
 def load_world_cup_archive(path):
     archive = load_embedded_json_variable(path, "EMBEDDED_WC")
     teams = archive.get("teams") if isinstance(archive, dict) else None

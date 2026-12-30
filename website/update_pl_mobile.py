@@ -27,9 +27,10 @@ TPL = os.path.join(HERE, "pl_mobile_template.html")
 from datetime import datetime, timedelta, timezone
 try:
     from league_learning import atomic_save_json, comparison_summary, load_json_state, recover_pending_competitions, run_persistent_competition, validate_global_history
-    from league_predictor import default_model_state, legacy_v4_pick, predict_league_snapshot, train_factor_model
-    from learning_embed import embed_learning_runtime
-    from embedded_cache import load_world_cup_archive
+    from league_predictor import default_model_state, legacy_v4_pick, predict_league_snapshot, train_factor_model, team_concession_rates
+    from learning_embed import embed_learning_runtime, league_forecasts, _script_json
+    from embedded_cache import load_world_cup_archive, load_embedded_json_variable, pl_season_data
+    from league_learning import SHORTLIST_MIN_PCT
     from github_atomic_publish import publish_generated_outputs, resolve_target_repository
     from laliga_seasons import (
         LALIGA_SEASON_SPECS,
@@ -37,9 +38,10 @@ try:
     )
 except ImportError:
     from .league_learning import atomic_save_json, comparison_summary, load_json_state, recover_pending_competitions, run_persistent_competition, validate_global_history
-    from .league_predictor import default_model_state, legacy_v4_pick, predict_league_snapshot, train_factor_model
-    from .learning_embed import embed_learning_runtime
-    from .embedded_cache import load_world_cup_archive
+    from .league_predictor import default_model_state, legacy_v4_pick, predict_league_snapshot, train_factor_model, team_concession_rates
+    from .learning_embed import embed_learning_runtime, league_forecasts, _script_json
+    from .embedded_cache import load_world_cup_archive, load_embedded_json_variable, pl_season_data
+    from .league_learning import SHORTLIST_MIN_PCT
     from .github_atomic_publish import publish_generated_outputs, resolve_target_repository
     from .laliga_seasons import (
         LALIGA_SEASON_SPECS,
@@ -1724,6 +1726,7 @@ def _pl_official_team(raw_team, prev_teams, teams_out):
         "sda": base.get("sda", 1060),
         "xg": base.get("xg", 1.1),
         "xgc": base.get("xgc", 1.2),
+        "xgc_source": base.get("xgc_source"),
         "inj": base.get("inj", []),
     }
     return team_id
@@ -1853,14 +1856,13 @@ except Exception as e:
 
 teams = {}
 team_xg = {}
+keeper_rates = team_concession_rates(bs.get("elements", []))
 for p in bs.get("elements", []):
     tid = p.get("team")
     if tid not in team_xg:
-        team_xg[tid] = {"xg": 0, "xa": 0, "xgc": 0, "mins": 0, "inj": []}
+        team_xg[tid] = {"xg": 0, "xa": 0, "mins": 0, "inj": []}
     team_xg[tid]["xg"] += float(p.get("expected_goals", 0))
     team_xg[tid]["xa"] += float(p.get("expected_assists", 0))
-    if p.get("element_type") in (1, 2):
-        team_xg[tid]["xgc"] += float(p.get("expected_goals_conceded", 0))
     team_xg[tid]["mins"] += p.get("minutes", 0)
     if p.get("status") in ("i", "s", "u"):
         xgi = float(p.get("expected_goal_involvements", 0))
@@ -1879,7 +1881,8 @@ for t in bs["teams"]:
         "saa": t.get("strength_attack_away", 1000),
         "sda": t.get("strength_defence_away", 1000),
         "xg": round(tx.get("xg", 0) / me, 2),
-        "xgc": round(tx.get("xgc", 0) / max(me, 1), 2),
+        "xgc": keeper_rates.get(tid, 1.2),
+        "xgc_source": "keeper90" if tid in keeper_rates else None,
         "inj": tx.get("inj", [])[:3],
     }
 
@@ -1938,19 +1941,18 @@ pl_2025_data = {
     "label": "2025/26",
     "archive": bool(fixtures) and all(f["fin"] for f in fixtures),
 }
-pl_seasons_data = {"2025-26": pl_2025_data}
-pl_season_items = [{"key": "2025-26", "label": "2025/26"}]
-pl_current_key = "2025-26"
+pl_cache = load_embedded_json_variable(INDEX_OUT, "EMBEDDED_PL_SEASONS")
+pl_season_items = [{"key": "2026-27", "label": "2026/27"}, {"key": "2025-26", "label": "2025/26"}]
+pl_current_key = "2026-27"
+pl_2026_data = None
 
 try:
     pl_2026_data = fetch_pl_official_season(teams, hdr)
     if pl_2026_data and pl_2026_data.get("fix"):
-        pl_seasons_data["2026-27"] = pl_2026_data
-        pl_season_items.insert(0, {"key": "2026-27", "label": "2026/27"})
-        pl_current_key = "2026-27"
         print(f"Premier League 2026/27 official fixtures: {len(pl_2026_data['fix'])} loaded")
 except Exception as e:
     print(f"Premier League 2026/27 official fetch failed: {e}")
+pl_seasons_data = pl_season_data(pl_cache, pl_2025_data, pl_2026_data)
 
 data = json.dumps(pl_seasons_data[pl_current_key], ensure_ascii=False, separators=(",", ":"))
 pl_seasons_json = json.dumps({
@@ -2324,6 +2326,11 @@ embedded_models = {
     "wc": _load_json_file(WC_WEIGHTS_FILE, {}),
 }
 html = embed_learning_runtime(html, embedded_models, learning_history, learning_runtime_source)
+forecasts = {}
+for path in (PL_PREDICTIONS_FILE, LL_PREDICTIONS_FILE):
+    forecasts.update(league_forecasts(_load_json_file(path, {})))
+html = html.replace("/*__FORECASTS__*/", "var FORECASTS=" + _script_json(forecasts) + ";")
+html = html.replace("/*__SHORTLIST_MIN__*/", str(SHORTLIST_MIN_PCT))
 print("Per-league AI learning state embedded")
 
 with open(OUT, "w", encoding="utf-8") as f:
@@ -2335,6 +2342,8 @@ print(f"Updated: {OUT}")
 print(f"Updated: {INDEX_OUT}")
 
 live_data = {
+    "forecasts": {key: row for key, row in forecasts.items() if not row["at"] or
+                  (datetime.now(timezone.utc) - datetime.fromisoformat(row["at"].replace("Z", "+00:00"))).days <= 14},
     "fix": fixtures,
     "ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     "pl_current": pl_current_key,

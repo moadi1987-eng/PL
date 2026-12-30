@@ -27,6 +27,45 @@ function learningRuntimeValues(state,key,defaultFactory,direct){
 function learningRuntimeLeague(){
   return typeof D!=="undefined"&&D&&typeof D.league==="string"?D.league:"";
 }
+function lockedForecast(match){
+  if(!match||typeof FORECASTS==="undefined")return null;
+  var season=activeSeasonKey(D.league);
+  if(match.season&&match.season!==season)return null;
+  var id=match.source_fixture_id==null?match.id:match.source_fixture_id;
+  var row=FORECASTS[[D.league,season,id].join(":")];
+  if(!row||row.h!==match.h||row.a!==match.a||row.gw!==match.e)return null;
+  var reasons=["Locked: "+row.at+" ("+row.strategy+")",
+    "Home "+row.hp+"% | Draw "+row.dp+"% | Away "+row.ap+"%",
+    "Expected goals: "+row.phg+" - "+row.pag];
+  if(row.form)reasons.push("Recent form (points): "+row.form[0]+"% / "+row.form[1]+"%");
+  if(row.conflict>0)reasons.push("Form and league position disagree");
+  return Object.assign({},row,{reasons:reasons});
+}
+function forecastPct(p){
+  return p.rec==="home"?p.hp:p.rec==="away"?p.ap:p.dp;
+}
+function roundForecasts(ms,gw){
+  var all=[],rank={},byId={};
+  ms.forEach(function(m){
+    if(!aiReadyMatch(m))return;
+    var p=pred(m.h,m.a,gw,m);
+    byId[m.id]=p;
+    all.push({m:m,p:p});
+    if(p.rank)rank[m.id]=p.rank;
+  });
+  var shortlist=all.filter(function(x){return !!rank[x.m.id]})
+    .sort(function(a,b){return rank[a.m.id]-rank[b.m.id]});
+  if(D.league==="wc"){
+    function score(x){return .6*Math.max(x.p.hp,x.p.dp,x.p.ap)+.4*Math.abs(x.p.hp-x.p.ap)}
+    shortlist=all.slice().sort(function(a,b){return score(b)-score(a)}).slice(0,5);
+    shortlist.forEach(function(x,i){rank[x.m.id]=i+1});
+  }
+  return {all:all,shortlist:shortlist,rank:rank,byId:byId};
+}
+function forecastNote(ms){
+  if(D.league==="wc")return "Predictions unlock 36 hours before kickoff, after real teams are known";
+  return ms.every(function(m){return m.fin||m.st})?"No verified forecasts":"Awaiting round lock";
+}
 function learningRowsForSeason(rows,season){
   if(!Array.isArray(rows))return[];
   var selected=typeof season==="string"?season:"";
