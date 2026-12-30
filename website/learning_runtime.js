@@ -27,19 +27,50 @@ function learningRuntimeValues(state,key,defaultFactory,direct){
 function learningRuntimeLeague(){
   return typeof D!=="undefined"&&D&&typeof D.league==="string"?D.league:"";
 }
-function lockedForecast(match){
+function mergeForecasts(rows){
+  Object.keys(rows||{}).forEach(function(key){
+    if(!/^(pl|laliga):[0-9-]+:\d+$/.test(key))return;
+    var old=FORECASTS[key],next=rows[key];
+    if(!next||old&&!old.preview)return;
+    if(next.preview&&!(Date.parse(next.at)<Date.parse(next.lockAt)))return;
+    if(next.preview&&old&&Date.parse(next.at)>=Date.parse(old.lockAt))return;
+    if(next.preview&&old&&!(Date.parse(next.at)>Date.parse(old.at)))return;
+    FORECASTS[key]=next;
+  });
+}
+function forecastTime(at){
+  return new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Jerusalem",day:"numeric",month:"short",
+    hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(at))+" Israel";
+}
+function leagueForecast(match){
   if(!match||typeof FORECASTS==="undefined")return null;
   var season=activeSeasonKey(D.league);
   if(match.season&&match.season!==season)return null;
   var id=match.source_fixture_id==null?match.id:match.source_fixture_id;
   var row=FORECASTS[[D.league,season,id].join(":")];
   if(!row||row.h!==match.h||row.a!==match.a||row.gw!==match.e)return null;
-  var reasons=["Locked: "+row.at+" ("+row.strategy+")",
+  if(row.preview&&(D.arch||match.st||match.fin||!(Date.parse(row.at)<Date.parse(row.lockAt))))return null;
+  var early=row.preview&&Date.now()<Date.parse(row.lockAt);
+  var at=row.preview?row.lockAt:row.at;
+  var status=early?"Early forecast · locks ":"Locked ";
+  var reasons=[status+(at?forecastTime(at):"")+" ("+row.strategy+")",
     "Home "+row.hp+"% | Draw "+row.dp+"% | Away "+row.ap+"%",
     "Expected goals: "+row.phg+" - "+row.pag];
   if(row.form)reasons.push("Recent form (points): "+row.form[0]+"% / "+row.form[1]+"%");
   if(row.conflict>0)reasons.push("Form and league position disagree");
-  return Object.assign({},row,{reasons:reasons});
+  return Object.assign({},row,{preview:!!early,reasons:reasons});
+}
+function lockedForecast(match){
+  var row=leagueForecast(match);
+  return row&&!row.preview?row:null;
+}
+function forecastBanner(slate){
+  var early=slate.all.filter(function(x){return x.p.preview});
+  if(!early.length)return "";
+  var times=early.map(function(x){return x.p.lockAt}).sort();
+  var multiple=times[0]!==times[times.length-1];
+  return '<div class="forecast-time" data-lock="'+Date.parse(times[0])+'"><b>Early forecast'+(early.length===slate.all.length?'':' · '+early.length+' games')+
+    '</b><span>'+(multiple?'First lock ':'Locks ')+forecastTime(times[0])+'</span></div>';
 }
 function forecastPct(p){
   return p.rec==="home"?p.hp:p.rec==="away"?p.ap:p.dp;
@@ -64,7 +95,7 @@ function roundForecasts(ms,gw){
 }
 function forecastNote(ms){
   if(D.league==="wc")return "Predictions unlock 36 hours before kickoff, after real teams are known";
-  return ms.every(function(m){return m.fin||m.st})?"No verified forecasts":"Awaiting round lock";
+  return ms.every(function(m){return m.fin||m.st})?"No verified forecasts":"Forecast pending";
 }
 function learningRowsForSeason(rows,season){
   if(!Array.isArray(rows))return[];

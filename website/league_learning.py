@@ -5,7 +5,7 @@ import os
 import tempfile
 import uuid
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from numbers import Real
 
 
@@ -343,26 +343,68 @@ def rank_round(rows):
         row["shortlist_rank"] = rank
 
 
-def _round_windows(fixtures, snapshots, now, lock_hours):
-    # Only open a slate once. A rescheduled fixture can lock individually,
-    # but cannot change the original selection or create a second shortlist.
+def _forecast_deadlines(fixtures, snapshots, previews, now, lock_hours):
+    # A game separated from the main round by more than six days has its
+    # own lock and must not create a second shortlist.
     existing = {(s["season"], s.get("round")) for s in snapshots}
+    existing.update((s["season"], s["round"]) for s in previews.values()
+                    if s["round_preview"] and _utc(s["lock_at"]) <= now)
     grouped = defaultdict(list)
     for f in fixtures:
-        if f.get("e"):
-            grouped[(f["season"], f["e"])].append(f)
-    windows = {}
-    for key, games in grouped.items():
-        if key in existing or any(f.get("st") or f.get("fin") for f in games):
-            continue
         try:
-            first = min(_utc(f["ko"]) for f in games if f.get("ko"))
+            kickoff = _utc(f.get("ko"))
         except (TypeError, ValueError):
             continue
-        hours = (first - _utc(now)).total_seconds() / 3600
-        if 0 < hours <= lock_hours:
-            windows[key] = hours + ROUND_SPAN_HOURS
-    return windows
+        if f.get("fin") or f.get("st") or kickoff <= now:
+            existing.add((f["season"], f.get("e")))
+        grouped[(f["season"], f.get("e"))].append((kickoff, f))
+    deadlines = {}
+    for key, games in grouped.items():
+        first = min(ko for ko, _ in games)
+        for ko, f in games:
+            grouped_lock = bool(key[1]) and key not in existing and ko - first <= timedelta(hours=ROUND_SPAN_HOURS)
+            deadline = (first if grouped_lock else ko) - timedelta(hours=lock_hours)
+            deadlines[f["match_key"]] = deadline, grouped_lock
+    return deadlines
+
+
+def _forecast_snapshot(fixture, model, builder, timestamp):
+    snapshot = copy.deepcopy(builder(fixture, model))
+    if not _valid_lock_snapshot(snapshot):
+        return None
+    snapshot.update({
+        "match_id": fixture.get("id", fixture["source_fixture_id"]),
+        "source_fixture_id": fixture["source_fixture_id"], "match_key": fixture["match_key"],
+        "league": fixture["league"], "season": fixture["season"],
+        "round": fixture.get("e", fixture.get("day")),
+        "home_id": fixture.get("h"), "away_id": fixture.get("a"),
+        "kickoff_time": fixture.get("ko", ""), "created_at": timestamp,
+        "active_strategy_at_lock": model.get("active_strategy", "baseline"),
+    })
+    return snapshot
+
+
+def _refresh_previews(fixtures, deadlines, model, builder, now, timestamp):
+    previews = {}
+    slates = defaultdict(list)
+    for fixture in fixtures:
+        key = fixture["match_key"]
+        if key not in deadlines or fixture.get("st") or fixture.get("fin") or not fixture.get("e"):
+            continue
+        deadline, grouped = deadlines[key]
+        if deadline <= now:
+            continue
+        row = _forecast_snapshot(fixture, model, builder, timestamp)
+        if row is None:
+            continue
+        row["lock_at"] = deadline.strftime("%Y-%m-%dT%H:%M:%SZ")
+        row["round_preview"] = grouped
+        previews[key] = row
+        if grouped:
+            slates[(fixture["season"], fixture["e"])].append(row)
+    for slate in slates.values():
+        rank_round(slate)
+    return previews
 
 
 def _valid_pick(pick):
@@ -835,6 +877,25 @@ def validate_prediction_store(raw, league, *, allow_missing=False):
         if match_key in seen_keys:
             _state_error(f"duplicate lifecycle identity: {match_key}")
         seen_keys.add(match_key)
+    previews = raw.get("previews", {})
+    if not isinstance(previews, dict):
+        _state_error("invalid preview collection")
+    for key, row in previews.items():
+        if (league == "wc" or key in seen_keys or not _valid_lock_snapshot(row)
+                or key != row.get("match_key") or row.get("league") != league
+                or not isinstance(row.get("round_preview"), bool)
+                or row.get("active_strategy_at_lock") not in _STRATEGIES
+                or any(k not in row for k in ("home_id", "away_id", "round", "source_fixture_id"))
+                or row.get("locked") or row.get("checked") or row.get("model_trained")):
+            _state_error("invalid preview state")
+        try:
+            valid_time = _utc(row["created_at"]) < _utc(row["lock_at"]) < _utc(row["kickoff_time"])
+        except (KeyError, TypeError, ValueError):
+            valid_time = False
+        # Validate all fields that will enter the ledger without modifying the preview.
+        candidate = {**row, "locked": True, "lock_verified": True}
+        if not valid_time or key != _validate_snapshot(candidate, league, key, True):
+            _state_error("invalid preview deadline or identity")
     return raw
 
 
@@ -1218,14 +1279,35 @@ def evolve_competition_state(
     model["applied_ledger_version"] = LEDGER_VERSION
     model["applied_match_keys"] = sorted(applied)
 
-    windows = _round_windows(normalized_fixtures, snapshots_by_key.values(), now, lock_hours) if league in {"pl", "laliga"} else {}
+    previous = store.pop("previews", {})
+    now_utc = _utc(now)
+    deadlines = {}
+    if league in {"pl", "laliga"}:
+        deadlines = _forecast_deadlines(normalized_fixtures, snapshots_by_key.values(), previous, now_utc, lock_hours)
+    upcoming = []
     fresh_rounds = defaultdict(list)
     for fixture in normalized_fixtures:
         match_key = fixture["match_key"]
         if match_key in snapshots_by_key:
             continue
         round_key = (fixture["season"], fixture.get("e"))
-        if not eligible_to_lock(fixture, now, windows.get(round_key, lock_hours)):
+        deadline, grouped = deadlines.get(match_key, (None, False))
+        saved = previous.get(match_key)
+        if saved and (saved["home_id"], saved["away_id"], saved["round"]) != (
+            fixture.get("h"), fixture.get("a"), fixture.get("e")
+        ):
+            saved = None
+        # Use the last published inputs, even if the scheduled build ran late.
+        # Once the published cutoff has passed a postponement cannot reopen it.
+        if saved and now_utc >= _utc(saved["lock_at"]):
+            deadline = _utc(saved["lock_at"])
+            grouped = saved["round_preview"]
+        if deadline and deadline > now_utc:
+            upcoming.append(fixture)
+            continue
+        if saved and (not deadline or _utc(saved["created_at"]) >= deadline):
+            saved = None
+        if not saved and not eligible_to_lock(fixture, now, lock_hours + (ROUND_SPAN_HOURS if grouped else 0)):
             counts["skipped"] += 1
             continue
         locked_round = fixture.get("e", fixture.get("day"))
@@ -1237,26 +1319,22 @@ def evolve_competition_state(
         except ValueError:
             counts["skipped"] += 1
             continue
-        snapshot = copy.deepcopy(snapshot_builder(fixture, model))
-        if not _valid_lock_snapshot(snapshot):
+        snapshot = saved or _forecast_snapshot(fixture, model, snapshot_builder, timestamp)
+        if snapshot is None:
             counts["skipped"] += 1
             continue
+        snapshot.pop("round_preview", None)
         snapshot.update({
-            "match_id": fixture.get("id", fixture["source_fixture_id"]),
-            "source_fixture_id": fixture["source_fixture_id"],
-            "match_key": match_key,
-            "league": league,
-            "season": fixture["season"],
-            "round": locked_round,
-            "home_id": fixture.get("h"), "away_id": fixture.get("a"),
-            "kickoff_time": fixture.get("ko", ""), "created_at": timestamp,
             "locked": True, "checked": False, "model_trained": False,
             "lifecycle_version": STORE_VERSION, "lock_verified": True,
-            "active_strategy_at_lock": model.get("active_strategy", "baseline"),
         })
         if league == "wc":
             snapshot["phase"] = locked_rule["key"]
-        elif round_key in windows:
+        elif saved:
+            snapshot["lock_at"] = deadline.strftime("%Y-%m-%dT%H:%M:%SZ")
+            if grouped:
+                snapshot["round_locked_at"] = snapshot["lock_at"]
+        elif grouped:
             snapshot["round_locked_at"] = timestamp
             fresh_rounds[round_key].append(snapshot)
         preferred_storage_key = str(fixture["source_fixture_id"])
@@ -1488,6 +1566,10 @@ def evolve_competition_state(
         "available_seasons": sorted(set(available_seasons + fixture_seasons)),
     }
     if league in {"pl", "laliga"}:
+        # Previews are replaceable, separate from scored/trained matches, and
+        # use the weights learned from results in this very build.
+        if upcoming:
+            store["previews"] = _refresh_previews(upcoming, deadlines, model, snapshot_builder, now_utc, timestamp)
         history["trial_by_season"] = {}
         for season, rows in trial_rows.items():
             paired = comparison_summary(rows, "baseline", "v4")

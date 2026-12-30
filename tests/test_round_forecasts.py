@@ -34,6 +34,88 @@ class RoundForecastTests(unittest.TestCase):
             delayed = self.run_round(self.games, again, 590, league)
             self.assertIsNone(delayed[0]["matches"]["4"].get("shortlist_rank"))
 
+    def test_preview_refreshes_then_freezes_at_round_deadline(self):
+        for league in ("pl", "laliga"):
+            games = self.games[:3]
+            key = f"{league}:2026-27:1"
+            early = self.run_round(games, hours=-48, league=league)
+            self.assertEqual(early[0]["matches"], {})
+            self.assertEqual(early[2]["snapshots_locked"], 0)
+            self.assertEqual(early[2]["trial_by_season"], {})
+            self.assertEqual(early[3]["trained"], 0)
+            previews = early[0]["previews"]
+            self.assertEqual(len(previews), 3)
+            self.assertEqual({p["lock_at"] for p in previews.values()}, {"2026-12-30T22:00:00Z"})
+            self.assertTrue(learning_embed.league_forecasts(early[0])[key]["preview"])
+            early[1]["calibration"]["goal_mult"] = .82
+            latest = self.run_round(games, early, -26.01, league)
+            last = latest[0]["previews"][key]
+            self.assertNotEqual(last["expected_home_goals"], previews[key]["expected_home_goals"])
+            latest[1]["calibration"]["goal_mult"] = 1.22
+            for hours in (-26, -22):
+                locked = self.run_round(games, latest, hours, league)
+                self.assertEqual(locked[3]["locked"], 3)
+                self.assertFalse(locked[0].get("previews"))
+                row = locked[0]["matches"]["1"]
+                self.assertEqual(row["picks"], last["picks"])
+                self.assertEqual(row["probabilities"], last["probabilities"])
+                self.assertEqual(row["round_locked_at"], last["lock_at"])
+                self.assertFalse(learning_embed.league_forecasts(locked[0])[key].get("preview"))
+                self.assertEqual(self.run_round(games, locked, 0, league)[0]["matches"], locked[0]["matches"])
+
+    def test_reschedule_before_lock_changes_deadline_and_delayed_game_is_separate(self):
+        first = self.run_round(self.games, hours=-60)
+        later = [dict(self.games[0], ko=(self.now + timedelta(hours=12)).isoformat()), *self.games[1:]]
+        state = self.run_round(later, first, -27)
+        self.assertFalse(state[0]["matches"])
+        rows = state[0]["previews"]
+        self.assertEqual(rows["pl:2026-27:2"]["lock_at"], "2026-12-31T00:00:00Z")
+        self.assertNotEqual(rows["pl:2026-27:4"]["lock_at"], rows["pl:2026-27:2"]["lock_at"])
+        self.assertFalse(rows["pl:2026-27:4"].get("shortlist_rank"))
+        self.assertFalse(self.run_round(later, state, -25)[0]["matches"])
+        after = self.run_round(later, first, -25)
+        self.assertEqual(after[0]["matches"]["1"]["round_locked_at"], "2026-12-30T22:00:00Z")
+
+    def test_new_game_cannot_add_a_second_rank_after_the_cutoff(self):
+        first = self.run_round(self.games[:2], hours=-48)
+        late = self.run_round(self.games[:3], first, -25)
+        self.assertEqual(late[0]["matches"]["1"]["round_locked_at"], "2026-12-30T22:00:00Z")
+        self.assertNotIn("3", late[0]["matches"])
+        self.assertFalse(late[0]["previews"]["pl:2026-27:3"]["round_preview"])
+
+    def test_early_forecasts_never_include_undated_or_started_games(self):
+        games = [self.games[0], dict(self.games[1], ko=None), dict(self.games[2], st=True)]
+        state = self.run_round(games, hours=-40)
+        self.assertEqual(list(state[0]["previews"]), ["pl:2026-27:1"])
+
+    def test_malformed_preview_cannot_be_promoted(self):
+        for bad in ({"lock_at": "bad"}, {"active_strategy_at_lock": "trial"},
+                    {"round_preview": "yes"}, {"checked": True}, {"shortlist_rank": 10}):
+            with self.subTest(bad=bad):
+                state = self.run_round(self.games[:1], hours=-40)
+                state[0]["previews"]["pl:2026-27:1"].update(bad)
+                with self.assertRaises(learning.StateConsistencyError):
+                    learning.validate_prediction_store(state[0], "pl")
+
+    def test_preview_is_never_scored_if_teams_change(self):
+        state = self.run_round(self.games[:1], hours=-48)
+        changed = dict(self.games[0], h=77, fin=True, hs=2, **{"as": 0})
+        done = self.run_round([changed], state, 15)
+        self.assertFalse(done[0]["matches"])
+        self.assertFalse(done[0].get("previews"))
+        self.assertEqual(done[3]["trained"], 0)
+
+    def test_delayed_build_uses_only_the_published_pre_match_snapshot(self):
+        state = self.run_round(self.games[:3], hours=-30)
+        game = dict(self.games[0], fin=True, hs=2, **{"as": 0})
+        done = self.run_round([game, *self.games[1:3]], state, 15)
+        self.assertEqual(done[3]["checked"], 1)
+        self.assertEqual(done[3]["trained"], 1)
+        row = done[0]["matches"]["1"]
+        self.assertEqual(row["picks"], state[0]["previews"][row["match_key"]]["picks"])
+        self.assertEqual(done[2]["trial_by_season"]["2026-27"]["total"], 1)
+        self.assertEqual(self.run_round([game], done, 16)[3]["trained"], 0)
+
     def test_late_build_does_not_publish_a_retrospective_shortlist(self):
         games = [dict(self.games[0], fin=True, hs=2, **{"as": 1}), *self.games[1:]]
         state = self.run_round(games, hours=20)

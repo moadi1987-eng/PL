@@ -9,10 +9,12 @@ else:
 def league_forecasts(store):
     result = {}
     duplicates = duplicate_fpl_keys(store)
-    for row in store.get("matches", {}).values():
-        if row.get("match_key") in duplicates:
+    previews = store.get("previews", {})
+    for row in [*store.get("matches", {}).values(), *previews.values()]:
+        key = row.get("match_key")
+        if key in duplicates or not row.get("probabilities"):
             continue
-        if not row.get("locked") or not row.get("lock_verified") or not row.get("probabilities"):
+        if key not in previews and not (row.get("locked") and row.get("lock_verified")):
             continue
         strategy = row["active_strategy_at_lock"]
         pick = row["picks"][strategy]
@@ -27,10 +29,13 @@ def league_forecasts(store):
             "ap": round(probs["away"] * scale, 1),
             "phg": round(row["expected_home_goals"], 1), "pag": round(row["expected_away_goals"], 1),
             "rank": row.get("shortlist_rank", 0), "slate": bool(row.get("round_locked_at")),
-            "at": row["created_at"], "strategy": strategy,
+            "at": row.get("lock_at", row["created_at"]), "strategy": strategy,
             "form": [round(features[side]["form"] * 100) for side in ("home", "away")],
             "conflict": row.get("form_conflict", 0),
         }
+        if key in previews:
+            result[key].update(preview=True, at=row["created_at"], lockAt=row["lock_at"],
+                               slate=row["round_preview"])
     return result
 
 

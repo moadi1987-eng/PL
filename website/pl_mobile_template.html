@@ -100,6 +100,9 @@ table.tbl{width:100%;border-collapse:collapse;font-size:.65rem;white-space:nowra
 .bb table{width:100%;font-size:.63rem;border-collapse:collapse}
 .bb{margin-bottom:.45rem;overflow-x:auto}
 .bb td:nth-child(6){line-height:1.45}
+.forecast-time{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.3rem;padding:.45rem 0;margin-bottom:.35rem;border-bottom:1px solid var(--bd);font-size:.72rem}
+.forecast-time b{color:var(--cy)}
+.forecast-time span{font-variant-numeric:tabular-nums}
 .bb th{background:var(--p);color:var(--tm);font-weight:600;padding:.2rem;border:none;text-align:left}
 .bb td{padding:.18rem .2rem;border-bottom:1px solid var(--bd);vertical-align:middle}
 .bb .sm{background:rgba(0,255,135,.08);font-weight:700}.bb .sm td{border:none}
@@ -556,9 +559,7 @@ function _fLiveJson(){
       try{
         var d=JSON.parse(x.responseText);
         if(d&&(d.fix||d.pl_seasons)){
-          if(d.forecasts)Object.keys(d.forecasts).forEach(function(key){
-            if(!Object.prototype.hasOwnProperty.call(FORECASTS,key)&&/^(pl|laliga):[0-9-]+:\d+$/.test(key))FORECASTS[key]=d.forecasts[key];
-          });
+          mergeForecasts(d.forecasts);
           var now=new Date();
           var ageMs=d.ts?(Date.now()-new Date(d.ts).getTime()):0;
           var plPackForLive=d.pl_seasons&&D.plSeason?d.pl_seasons[D.plSeason]:null;
@@ -1246,7 +1247,7 @@ function applyUpsetRadar(prob,radar){
 }
 
 function pred(hid,aid,gw,match){
-  if(D.league!=="wc")return lockedForecast(match);
+  if(D.league!=="wc")return leagueForecast(match);
   var hs=tS(hid,5,gw,match),as=tS(aid,5,gw,match),ht=D.tm[hid]||{},at=D.tm[aid]||{};
   var neutral=D.league==="wc";
   var pm={};D.st.forEach(function(r,i){pm[r.t.id]=i+1});
@@ -1387,7 +1388,7 @@ function wcSortAndDays(fix){
 function isPlaceholderTeam(id){var t=D.tm[id]||{};return D.league==="wc"&&!!t.ph}
 function isLockedMatch(m){return D.league==="wc"&&(isPlaceholderTeam(m.h)||isPlaceholderTeam(m.a))}
 function aiReadyMatch(m){
-  return D.league==="wc"?guessReadyMatch(m):!!lockedForecast(m);
+  return D.league==="wc"?guessReadyMatch(m):!!leagueForecast(m);
 }
 function guessReadyMatch(m){
   if(isLockedMatch(m))return false;
@@ -1398,7 +1399,7 @@ function guessReadyMatch(m){
   return true;
 }
 function lockedMatchNote(m){
-  if(D.league!=="wc")return '<div class="locknote">'+(m.fin||m.st?'No verified forecast':'Awaiting round lock')+'</div>';
+  if(D.league!=="wc")return '<div class="locknote">'+(m.fin||m.st?'No verified forecast':m.ko?'Forecast pending':'Kickoff to be confirmed')+'</div>';
   if(isLockedMatch(m))return'<div class="locknote">AI prediction opens only after the real national teams are known. Placeholder knockout slots are not guessed.</div>';
   return'<div class="locknote">AI prediction opens 36 hours before kickoff, after fresher results and live context are available.</div>';
 }
@@ -1695,15 +1696,25 @@ function rRes(){
   h+='</tbody></table></div>';c.innerHTML=h;}
 
 /* ══ GUESS (2 sub-tabs + history) ══ */
+var forecastTimer=null;
 function rGuess(){var c=$("t1"),h='<div class="sec">Guess the Results</div>';
   h+='<div class="stabs"><button class="stab'+(D.sub===0?" a":"")+'" onclick="D.sub=0;sessionStorage.setItem(\'plSub\',0);rGuess()">Fill Guesses</button><button class="stab'+(D.sub===1?" a":"")+'" onclick="D.sub=1;sessionStorage.setItem(\'plSub\',1);rGuess()">You vs AI</button></div>';
   if(D.sub===0){h+=rGF();h+=rGH()}else h+=rVsAI();
-  c.innerHTML=h;}
+  c.innerHTML=h;
+  clearTimeout(forecastTimer);
+  var banner=c.querySelector("[data-lock]");
+  if(banner){
+    var delay=Number(banner.dataset.lock)-Date.now();
+    if(delay<2147483647)forecastTimer=setTimeout(function(){
+      if(D.tab===1&&c.contains(banner)){rGuess();fetchLive()}
+    },Math.max(0,delay));
+  }
+}
 
 function rPred(){var gw=D.sel,ms=gFix();if(!ms.length)return'<div class="emp">No fixtures</div>';
   var slate=roundForecasts(ms,gw),pds=slate.all,rm=slate.rank;
   if(!pds.length)return'<div class="emp">'+forecastNote(ms)+'</div>';
-  var h='';
+  var h=forecastBanner(slate);
   pds.forEach(function(x){var m=x.m,p=x.p,hm=T(m.h),am=T(m.a),rk=rm[m.id]||0,lb={home:hm.s,draw:"Draw",away:am.s};
     var li="";if(m.fin)li='<div style="text-align:center;margin:.15rem 0;font-size:.65rem"><span style="color:var(--g);font-weight:700">FT</span> <b>'+(m.hs!=null?m.hs:"-")+' - '+(m.as!=null?m.as:"-")+'</b></div>';
     else if(m.st){li='<div style="text-align:center;margin:.15rem 0;font-size:.65rem"><span style="color:var(--pk)">'+liveText(m.ko,m.mn,m.sx||'')+'</span> <b>'+(m.hs||0)+' - '+(m.as||0)+'</b></div>'}
@@ -1751,7 +1762,7 @@ function rGF(){var gw=D.sel,ms=gFix();if(!ms.length)return'<div class="emp">No f
   ms.forEach(function(f){if(!f.fin||f.hs==null)return;var g=gg[f.id];if(!g||(!g.w&&g.hs==null))return;tot++;var sc=scoreGuess(f,g);if(sc.correct)cw++;if(sc.exact)ce++;pts+=sc.points});
   var slate=roundForecasts(ms,gw),betRank=slate.rank;
   var openPlayable=ms.filter(function(m){return !m.fin&&!m.st&&guessReadyMatch(m)});
-  var h="";
+  var h=forecastBanner(slate);
   if(openPlayable.length>0&&!D.arch)h+='<div class="af-bar">'+(openPlayable.some(aiReadyMatch)?'<button class="af-btn af-ai" onclick="aiFill()">&#129302; AI Fill</button>':'')+'<button class="af-btn af-rnd" onclick="randomFill()">&#127922; Random</button></div>';
   if(tot>0)h+='<div class="psum">'+(D.gwl||"GW")+gw+': <b>'+cw+'</b> result(s), <b>'+ce+'</b> exact — <b>'+pts+' pts</b></div>';
   ms.forEach(function(m){var hm=T(m.h),am=T(m.a),g=gg[m.id]||{},dis=(m.fin||D.arch)?"disabled":"",sh=g.w==="home"?"sh":"",sd=g.w==="draw"?"sd":"",sa=g.w==="away"?"sa":"";
@@ -1787,12 +1798,14 @@ function rVsAI(){var gw=D.sel,ms=gFix();if(!ms.length)return'<div class="emp">No
     var aiW=p.rec,aiOk=!!(aw&&aiW===aw);
     bb.push({hm:hm,am:am,rk:rm[m.id],aw:aw?lb[aw]:"–",as2:ah!=null?ah+"-"+aa:"–",uw:uw?lb[uw]:"–",us:g.hs!=null?g.hs+"-"+g.as:"–",wok:wok,adv:lb[p.rec]+" ("+p.rh+"-"+p.ra+")",pct:forecastPct(p),draw:p.dp,aiOk:aiOk,fin:!!aw})});
   var wC=0,aiC=0;bb.forEach(function(b){if(b.fin&&b.wok)wC++;if(b.fin&&b.aiOk)aiC++});
-  var title=D.league==="wc"?"World Cup forecasts":"Locked shortlist · "+SHORTLIST_MIN+"%+";
+  var earlyList=slate.shortlist.some(function(x){return x.p.preview});
+  var title=D.league==="wc"?"World Cup forecasts":(earlyList?"Early shortlist":"Locked shortlist")+" · "+SHORTLIST_MIN+"%+";
   var bbH='<div class="bb"><h5>'+title+' · '+bb.length+' selected</h5><table><thead><tr><th>#</th><th>Match</th><th>Actual</th><th>Pick</th><th>W</th><th>AI forecast</th><th>AI</th></tr></thead><tbody>';
   bb.forEach(function(b){bbH+='<tr><td>'+b.rk+'</td><td><b>'+b.hm.s+' v '+b.am.s+'</b></td><td>'+b.aw+' '+b.as2+'</td><td>'+b.uw+' '+b.us+'</td><td>'+(b.fin?(b.wok?'<span class="ok">✓</span>':'<span class="nk">✗</span>'):"–")+'</td><td>'+b.adv+' · '+b.pct+'%<br>Draw '+b.draw+'%</td><td>'+(b.fin?(b.aiOk?'<span class="ok">✓</span>':'<span class="nk">✗</span>'):"–")+'</td></tr>'});
   var finished=bb.filter(function(b){return b.fin}).length;
   bbH+='<tr class="sm"><td colspan="4"><b>'+finished+' finished</b></td><td><b>'+(finished?wC+'/'+finished:'–')+'</b></td><td></td><td><b>'+(finished?aiC+'/'+finished:'–')+'</b></td></tr></tbody></table></div>';
   if(!bb.length)bbH=D.league==="wc"?"":'<div class="ainote">'+(slate.all.some(function(x){return x.p.slate})?'No qualifying forecasts at '+SHORTLIST_MIN+'%+':'Saved match forecasts · no locked shortlist')+'</div>';
+  bbH=forecastBanner(slate)+bbH;
   var rows="";slate.all.forEach(function(x){var m=x.m,hm=T(m.h),am=T(m.a),g=gg[m.id]||{},p=x.p;
     var aw=null,ah=null,aa=null;if(m.fin&&m.hs!=null&&m.as!=null){ah=m.hs;aa=m.as;aw=ah>aa?"home":ah===aa?"draw":"away"}
     var lb={home:hm.s,draw:"Draw",away:am.s};
