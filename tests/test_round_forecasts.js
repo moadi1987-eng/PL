@@ -70,4 +70,28 @@ assert.equal(ctx.lockedForecast(m).rh,3);
 ctx.mergeForecasts({[key]:locked});
 ctx.mergeForecasts({[key]:{...preview,at:'2026-12-31T10:00:00Z'}});
 assert.equal(ctx.lockedForecast(m).rh,1);
+
+// The visible ranking must not change the measured shortlist.
+for (const league of ['pl', 'laliga']) {
+  ctx.D.league = league;
+  games.length = 0;
+  ctx.FORECASTS = {};
+  [31, 60.5, 55, 51.4, 46.3, 52.5, 80].forEach((pct, i) => {
+    const id = i + 1;
+    games.push({id, e:2, h:id, a:id+10, fin:true, hs:1, as:0});
+    const away = id === 4;
+    ctx.FORECASTS[league+':2026-27:'+id] = {...locked, h:id, a:id+10,
+      hp:away ? 28 : pct, ap:away ? pct : 10, dp:20, rec:away ? 'away':'home',
+      rank:id===2 ? 1 : id===3 ? 2 : 0, slate:id!==7};
+  });
+  const report = ctx.roundForecasts(games.reverse(),2);
+  assert.deepEqual(Array.from(report.leaders,x=>x.m.id),[2,3,6,4,5]);
+  assert.deepEqual(Array.from(report.shortlist,x=>x.m.id),[2,3]);
+  assert.equal(report.rank[6],undefined);
+  const html = ctx.rVsAI();
+  assert.equal(html.match(/<details class="rank-game/g).length,5);
+  assert.match(html, /2 of 5 at 55%\+/);
+  assert.match(html, /2\/2/);
+  assert.doesNotMatch(html, /NaN|undefined/);
+}
 console.log('Round forecasts OK');

@@ -353,6 +353,18 @@ assert.match(currentLaLigaHtml, /aihero|MD1 hit rate/);
 assert.match(currentLaLigaHtml, /Model Test|60%/);
 assert.match(renderAi('pl', '2026-27', false), /aihero|GW1 hit rate/);
 assert.match(renderAi('pl', '2026-27', false), /Awaiting the first paired results/);
+aiRenderContext.LEARNING_HISTORY.pl.model_meta = {
+  trained_matches: 18, last_batch_size: 7, last_trained_at: '2026-12-30T22:34:06Z',
+};
+aiRenderContext.LEARNING_HISTORY.pl.gw_results.push(
+  { season:'2026-27', gw:2, total:9, correct_winner:4, correct_score:1, points:14 },
+);
+const dashboard = renderAi('pl', '2026-27', false);
+assert.match(dashboard, /Correct outcome<strong>50%.*5 of 10 matches/);
+assert.match(dashboard, /Exact score<strong>20%.*2 of 10 matches/);
+assert.match(dashboard, /Last update.*31 Dec.*00:34 Israel.*7 matches/);
+assert.match(dashboard, /Fantasy Premier League/);
+assert.doesNotMatch(renderAi('pl', '2025-26', true), /Last update/);
 const pairedBox = {winner_correct:3, exact_correct:1, points:14, outcome_brier:.62};
 aiRenderContext.LEARNING_HISTORY.pl.trial_by_season = {
   '2026-27': {total:6, active:pairedBox, trial:{...pairedBox, exact_correct:2}},

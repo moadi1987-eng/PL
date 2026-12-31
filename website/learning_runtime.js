@@ -91,7 +91,15 @@ function roundForecasts(ms,gw){
     shortlist=all.slice().sort(function(a,b){return score(b)-score(a)}).slice(0,5);
     shortlist.forEach(function(x,i){rank[x.m.id]=i+1});
   }
-  return {all:all,shortlist:shortlist,rank:rank,byId:byId};
+  // Display up to five, but only the recorded shortlist counts toward its results.
+  var leaders=shortlist;
+  if(D.league!=="wc"){
+    leaders=all.filter(function(x){return x.p.slate}).sort(function(a,b){
+      return forecastPct(b.p)-forecastPct(a.p)||(a.p.rank||99)-(b.p.rank||99)||
+        String(a.m.source_fixture_id||a.m.id).localeCompare(String(b.m.source_fixture_id||b.m.id));
+    }).slice(0,5);
+  }
+  return {all:all,shortlist:shortlist,leaders:leaders,rank:rank,byId:byId};
 }
 function forecastNote(ms){
   if(D.league==="wc")return "Predictions unlock 36 hours before kickoff, after real teams are known";
