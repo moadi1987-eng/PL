@@ -100,3 +100,15 @@ class SquadTests(unittest.TestCase):
         self.assertEqual(2, len(sources.starting_xi(lineup)))
         lineup[0]["roster"][0] = lineup[0]["roster"][1]
         self.assertEqual({}, sources.starting_xi(lineup))
+
+    def test_estimated_absences_require_a_return_after_kickoff(self):
+        def row(pid, until):
+            return (f'<tr><td><table><tr><td><a href="/x/profil/spieler/{pid}"></a></td></tr></table></td>'
+                    '<td><a title="Athletic Bilbao" href="/a/startseite/verein/621"></a></td>'
+                    f'<td>Injury</td><td>{until}</td><td></td></tr>')
+        page = ('<table class="items">' + row(1, "13/09/2026") * 2 + row(2, "12/09/2026")
+                + row(3, "?") + row(4, "03/09/2026") + '</table>')
+        clubs = {1: {"n": "Athletic Club"}, 2: {"n": "Sevilla"}}
+        report = sources.estimated_reports([self.fixture], clubs, page)[12]
+        self.assertEqual([1, 0], report["counts"])
+        self.assertEqual({}, sources.estimated_reports([self.fixture], clubs, "No data"))

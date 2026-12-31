@@ -2158,7 +2158,8 @@ learning_history = run_league_learning(
     ll_season=ll_catalog["current"],
     ll_available_seasons=[item["key"] for item in ll_catalog["items"]],
     pl_reports=collect("pl", pl_learning_pack, bs, FOOTBALL_API, FOOTBALL_API_KEY),
-    ll_reports=collect("laliga", ll_current_pack, None, FOOTBALL_API, FOOTBALL_API_KEY),
+    ll_reports=collect("laliga", ll_current_pack, None, FOOTBALL_API, FOOTBALL_API_KEY,
+                       cached=_load_json_file(LL_PREDICTIONS_FILE, {}).get("previews", {})),
 )
 _log_learning_counts("pl", learning_history)
 _log_learning_counts("laliga", learning_history)

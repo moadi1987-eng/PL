@@ -2124,7 +2124,7 @@ function rankedForecasts(slate,gg){
       (p.form?'<div>Recent form · points won <b>'+p.form[0]+'% : '+p.form[1]+'%</b></div>':'')+
       (p.conflict>0?'<div>Form and table position disagree</div>':'')+
       (p.elo?'<div>Team strength · Elo <b>'+p.elo.join(' : ')+'</b></div>':'')+
-      (!wc&&(p.elo||p.absence)?'<div>Reported absences <b>'+(p.absence?p.absence.counts.join(' : ')+' · '+p.absence.source:'No report')+'</b></div>':'')+
+      (!wc&&(p.elo||p.absence)?'<div>Absences <b>'+(p.absence?p.absence.counts.join(' : ')+' · '+p.absence.source:'No report')+'</b></div>':'')+
       (p.absence?'<div>Absence trial · '+forecastTime(p.absence.at)+' <b>'+p.absence.score.join('-')+'</b></div>':'')+
       (p.xi?'<div>XI trial · '+forecastTime(p.xi.at)+' <b>'+p.xi.score.join('-')+'</b></div>':'')+
       '<div>Your pick <b>'+(g.w?({home:home.s,draw:"Draw",away:away.s})[g.w]:'–')+(g.hs!=null&&g.as!=null?' '+g.hs+'-'+g.as:'')+'</b></div></div></details>';
@@ -2481,7 +2481,7 @@ function rAI(){
     h+=(isPL?'Premier League fixtures and scores. Fantasy Premier League goalkeeper data when available.':'La Liga fixtures and scores, with API-Football and cached results as fallbacks.')+
       ' Recent form, goals, home and away records, standings, clean sheets, draws and previous meetings.</span></div>'+
       '<div><b>How the score is picked</b><span>Goal probabilities and team factors are adjusted by Elo, a club rating updated after each result against the strength of the opponent. Forecast percentages refer to the outcome, not the exact score.</span></div>'+
-      '<div><b>Squad tests</b><span>'+(isPL?'FPL and API-Football':'API-Football')+' absences reported before and after lock are tested separately. ESPN starting lineups are checked separately before kickoff against starters from the previous two games.</span></div>'+
+      '<div><b>Squad tests</b><span>'+(isPL?'FPL and API-Football':'API-Football or Transfermarkt estimated')+' absences reported before and after lock are tested separately. ESPN starting lineups are checked separately before kickoff against starters from the previous two games.</span></div>'+
       '<div><b>Learning'+(trainedMatches&&!D.arch?' · '+trainedMatches+' matches':'')+'</b><span>After results are verified, new locked forecasts update factor weights, scoring rates and draw estimates. Early forecasts do not count. Trial picks are measured separately.</span>'+updated+'</div>';
   }
   h+='</div>';
