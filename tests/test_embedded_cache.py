@@ -33,6 +33,14 @@ def world_cup_archive():
 
 
 class EmbeddedCacheTests(unittest.TestCase):
+    def test_final_tournament_is_independent_of_dashboard_and_feed(self):
+        wc = embedded_cache.load_world_cup_archive()
+        self.assertEqual(104, len(wc["fix"]))
+        self.assertEqual(72, sum(bool(m["grp"]) for m in wc["fix"]))
+        self.assertEqual(set("ABCDEFGHIJKL"), {t["grp"] for t in wc["teams"].values()})
+        self.assertEqual(33, wc["fix"][-1]["e"])
+        self.assertEqual(760517, wc["fix"][-1]["id"])
+
     def test_world_cup_fallback_loads_only_complete_archived_tournament(self):
         self.assertIsNotNone(embedded_cache, "embedded dashboard cache loader is missing")
         archive = world_cup_archive()

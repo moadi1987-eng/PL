@@ -26,6 +26,8 @@ TPL = os.path.join(HERE, "pl_mobile_template.html")
 
 from datetime import datetime, timedelta, timezone
 try:
+    from squad_sources import collect
+    from squad_trials import forecast_builder, track_trials
     from league_learning import atomic_save_json, comparison_summary, load_json_state, recover_pending_competitions, run_persistent_competition, validate_global_history
     from league_predictor import default_model_state, legacy_v4_pick, predict_league_snapshot, train_factor_model, team_concession_rates
     from learning_embed import embed_learning_runtime, league_forecasts, _script_json
@@ -37,6 +39,8 @@ try:
         fetch_laliga_catalog,
     )
 except ImportError:
+    from .squad_sources import collect
+    from .squad_trials import forecast_builder, track_trials
     from .league_learning import atomic_save_json, comparison_summary, load_json_state, recover_pending_competitions, run_persistent_competition, validate_global_history
     from .league_predictor import default_model_state, legacy_v4_pick, predict_league_snapshot, train_factor_model, team_concession_rates
     from .learning_embed import embed_learning_runtime, league_forecasts, _script_json
@@ -1595,14 +1599,18 @@ def _set_verified_lifecycle_samples(league_history):
 def run_league_learning(
     pl_fixtures, pl_teams, ll_fixtures, ll_teams, history,
     pl_season="2025-26", ll_season="2025-26", ll_available_seasons=None,
+    pl_reports=None, ll_reports=None,
 ):
+    pl_absences, pl_lineups = pl_reports or ({}, {})
+    ll_absences, ll_lineups = ll_reports or ({}, {})
     now = datetime.now(timezone.utc)
     compact_pl = _compact_pl_learning_fixtures(pl_fixtures, pl_season)
     history, pl_counts, _ = run_persistent_competition(
         league="pl", fixtures=compact_pl, teams=pl_teams,
         prediction_path=PL_PREDICTIONS_FILE, model_path=PL_WEIGHTS_FILE,
         history=history if isinstance(history, dict) else {}, now=now,
-        snapshot_builder=lambda fixture, model: predict_league_snapshot(fixture, compact_pl, pl_teams, model, "pl"),
+        snapshot_builder=forecast_builder("pl", compact_pl, pl_teams, now, pl_absences),
+        history_transform=track_trials(pl_season, compact_pl, pl_lineups, pl_absences),
         model_trainer=train_factor_model, default_model=default_model_state("pl"),
         legacy_candidate_builder=legacy_v4_pick,
         history_path=LEARNING_HISTORY_FILE,
@@ -1616,7 +1624,8 @@ def run_league_learning(
         league="laliga", fixtures=compact_ll, teams=ll_teams if isinstance(ll_teams, dict) else {},
         prediction_path=LL_PREDICTIONS_FILE, model_path=LL_WEIGHTS_FILE,
         history=history, now=now,
-        snapshot_builder=lambda fixture, model: predict_league_snapshot(fixture, compact_ll, ll_teams, model, "laliga"),
+        snapshot_builder=forecast_builder("laliga", compact_ll, ll_teams, now, ll_absences),
+        history_transform=track_trials(ll_season, compact_ll, ll_lineups, ll_absences),
         model_trainer=train_factor_model, default_model=default_model_state("laliga"),
         history_path=LEARNING_HISTORY_FILE,
     )
@@ -2031,179 +2040,15 @@ ll_guesses_by_season_json = json.dumps(
     separators=(",", ":"),
 )
 
-# ── World Cup data from ESPN ──
-print("\nFetching World Cup data...")
-try:
-    wc_events = requests.get(ESPN_WC_SCOREBOARD, params={"dates": WC_DATE_RANGE, "limit": "200"},
-                             headers=hdr, timeout=30).json().get("events", [])
-
-    today_str = datetime.now(ISRAEL_TZ).strftime("%Y%m%d")
-    try:
-        today_events = requests.get(ESPN_WC_SCOREBOARD, params={"dates": today_str, "limit": "50"},
-                                    headers=hdr, timeout=15).json().get("events", [])
-        today_by_id = {ev["id"]: ev for ev in today_events}
-        if today_by_id:
-            wc_events = [today_by_id.get(ev["id"], ev) for ev in wc_events]
-            print(f"World Cup: merged {len(today_by_id)} today's events with live status")
-    except Exception as e:
-        print(f"World Cup today-fetch: {e}")
-
-    fifa_wc_by_key = {}
-    try:
-        fifa_matches = fetch_fifa_wc_matches()
-        fifa_wc_by_key = {m["key"]: m for m in fifa_matches if m.get("key")}
-        print(f"World Cup: FIFA official feed available ({len(fifa_wc_by_key)} matches)")
-    except Exception as e:
-        print(f"World Cup FIFA feed: {e}")
-
-    wc_events.sort(key=lambda e: e.get("date", ""))
-    wc_teams = {}
-    wc_fixtures = []
-    wc_days = {}
-    fifa_overlays = 0
-    import re as _wc_re
-
-    for ev in wc_events:
-        comps = ev.get("competitions", [])
-        if not comps:
-            continue
-        comp = comps[0]
-        competitors = comp.get("competitors", [])
-        if len(competitors) != 2:
-            continue
-        group_match = _wc_re.search(r"Group\s+([A-L])", comp.get("altGameNote", "") or "")
-        wc_group = group_match.group(1) if group_match else None
-        home = away = None
-        for c in competitors:
-            if c.get("homeAway") == "home":
-                home = c
-            else:
-                away = c
-        if not home or not away:
-            continue
-        for c in (home, away):
-            ct = c.get("team", {})
-            tid = int(ct.get("id", 0))
-            wc_name = ct.get("displayName", ct.get("name", ""))
-            wc_ph = wc_name.startswith("Group ") or wc_name.startswith("Round ") or \
-                wc_name.startswith("Quarterfinal ") or wc_name.startswith("Semifinal ") or \
-                wc_name.startswith("Third Place ")
-            if tid and tid not in wc_teams:
-                wc_rating = 1080 if wc_ph else wc_seed_strength(ct.get("abbreviation", ""))
-                wc_teams[tid] = {
-                    "id": tid,
-                    "n": wc_name,
-                    "s": ct.get("abbreviation", "???"),
-                    "c": tid,
-                    "b": ct.get("logo", ""),
-                    "ph": wc_ph,
-                    "grp": wc_group if not wc_ph else None,
-                    "sah": wc_rating, "sdh": wc_rating, "saa": wc_rating, "sda": wc_rating,
-                }
-            elif tid and wc_group and not wc_ph and not wc_teams[tid].get("grp"):
-                wc_teams[tid]["grp"] = wc_group
-
-        status = comp.get("status", {}).get("type", {})
-        state = status.get("state", "pre")
-        started = state in ("in", "post")
-        finished = status.get("completed", False)
-        hs = as_score = None
-        mn = 0
-        if started:
-            try: hs = int(home.get("score", "0"))
-            except (ValueError, TypeError): hs = 0
-            try: as_score = int(away.get("score", "0"))
-            except (ValueError, TypeError): as_score = 0
-            detail = status.get("shortDetail", "") or comp.get("status", {}).get("displayClock", "")
-            if detail:
-                mn_match = _wc_re.search(r"(\d+)'", detail)
-                if mn_match:
-                    mn = int(mn_match.group(1))
-                elif "HT" in detail.upper():
-                    mn = 45
-                elif "FT" in detail.upper():
-                    mn = 90
-        if finished:
-            mn = 90
-
-        home_name = home.get("team", {}).get("displayName", home.get("team", {}).get("name", ""))
-        away_name = away.get("team", {}).get("displayName", away.get("team", {}).get("name", ""))
-        fifa_match = fifa_wc_by_key.get(wc_match_key(home_name, away_name, ev.get("date", "")))
-        if fifa_match and (fifa_match.get("st") or fifa_match.get("fin")):
-            fifa_overlays += 1
-            started = started or bool(fifa_match.get("st"))
-            finished = finished or bool(fifa_match.get("fin"))
-            if fifa_match.get("hs") is not None:
-                hs = fifa_match["hs"]
-            if fifa_match.get("as") is not None:
-                as_score = fifa_match["as"]
-            if started and not finished and not mn and ev.get("date"):
-                try:
-                    ko_dt = datetime.fromisoformat(ev["date"].replace("Z", "+00:00"))
-                    mn = max(0, min(130, int((datetime.now(timezone.utc) - ko_dt).total_seconds() // 60)))
-                except Exception:
-                    mn = 0
-            if finished:
-                mn = 90
-
-        day = (_israel_date_key(ev.get("date", "")) or f"match-{len(wc_fixtures)}")
-        if day not in wc_days:
-            wc_days[day] = len(wc_days) + 1
-        wc_fixtures.append({
-            "id": int(ev.get("id", 0)),
-            "e": wc_days[day],
-            "h": int(home["team"]["id"]),
-            "a": int(away["team"]["id"]),
-            "hs": hs, "as": as_score,
-            "fin": finished, "st": started, "ko": ev.get("date", ""), "mn": mn,
-            "sx": fifa_match.get("sx") if fifa_match and (fifa_match.get("st") or fifa_match.get("fin")) else status.get("name", ""),
-            "grp": wc_group,
-            "src": "espn+fifa" if fifa_match and (fifa_match.get("st") or fifa_match.get("fin")) else "espn",
-        })
-    wc_fixtures.sort(key=_fixture_sort_key)
-    wc_days = {}
-    for idx, fix in enumerate(wc_fixtures):
-        day = (_israel_date_key(fix.get("ko", "")) or f"match-{idx}")
-        if day not in wc_days:
-            wc_days[day] = len(wc_days) + 1
-        fix["e"] = wc_days[day]
-    if fifa_overlays:
-        print(f"World Cup: overlaid {fifa_overlays} matches from FIFA official feed")
-
-    roster_ok, roster_issues, manual_issues = apply_wc_availability(wc_teams)
-    if roster_ok:
-        msg = f"World Cup: ESPN rosters loaded for {roster_ok} teams"
-        if roster_issues:
-            msg += f", {roster_issues} flagged availability issues"
-        if manual_issues:
-            msg += f", {manual_issues} manual overrides"
-        print(msg)
-
-    max_wc_day = max((f["e"] for f in wc_fixtures), default=1)
-    wc_gws = []
-    for md in range(1, max_wc_day + 1):
-        md_fix = [f for f in wc_fixtures if f["e"] == md]
-        all_fin = all(f["fin"] for f in md_fix) if md_fix else False
-        is_cur = any(f["st"] and not f["fin"] for f in md_fix)
-        wc_gws.append({"id": md, "fin": all_fin, "cur": is_cur})
-    _mark_current_gws(wc_gws, wc_fixtures)
-
-    wc_archive = bool(wc_fixtures) and all(f["fin"] for f in wc_fixtures) and datetime.now(timezone.utc).strftime("%Y%m%d") > "20260719"
-    wc_data = json.dumps({"teams": wc_teams, "gws": wc_gws, "fix": wc_fixtures, "archive": wc_archive},
-                         ensure_ascii=False, separators=(",", ":"))
-    n_fin = sum(1 for f in wc_fixtures if f["fin"])
-    print(f"World Cup — Teams: {len(wc_teams)}, Days: {len(wc_gws)}, Fixtures: {len(wc_fixtures)}, Finished: {n_fin}, Archive: {wc_archive}")
-except Exception as e:
-    print(f"World Cup fetch failed: {e}")
-    try:
-        cached_wc = load_world_cup_archive(OUT)
-        wc_data = json.dumps(cached_wc, ensure_ascii=False, separators=(",", ":"))
-        print("World Cup: using complete cached archive (48 teams, 104 matches)")
-    except Exception as cache_error:
-        print(f"World Cup cache unavailable: {cache_error}")
-        wc_data = ""
-
-# World Cup guesses
+# The 2026 tournament is complete. An empty live response must never replace it.
+archive = load_world_cup_archive()
+knockout = sorted((m for m in archive["fix"] if not m.get("grp")), key=_fixture_sort_key)
+if len(knockout) != 32:
+    raise ValueError("invalid archived knockout bracket")
+for m, phase in zip(knockout, ["r32"]*16 + ["r16"]*8 + ["quarter"]*4 + ["semi"]*2 + ["third", "final"]):
+    m["stage"] = phase
+wc_data = _script_json(archive)
+print("World Cup 2026: verified final archive (104 fixtures)")
 wc_guesses_file = os.path.join(ROOT, "user_guesses_wc.json")
 wc_guesses = {}
 if os.path.exists(wc_guesses_file):
@@ -2307,11 +2152,13 @@ learning_history = run_league_learning(
     pl_learning_pack.get("fix", []),
     pl_learning_teams,
     ll_current_pack["fix"],
-    ll_current_pack["teams"],
+    {int(k): t for k, t in ll_current_pack["teams"].items()},
     learning_history,
     pl_season=pl_current_key,
     ll_season=ll_catalog["current"],
     ll_available_seasons=[item["key"] for item in ll_catalog["items"]],
+    pl_reports=collect("pl", pl_learning_pack, bs, FOOTBALL_API, FOOTBALL_API_KEY),
+    ll_reports=collect("laliga", ll_current_pack, None, FOOTBALL_API, FOOTBALL_API_KEY),
 )
 _log_learning_counts("pl", learning_history)
 _log_learning_counts("laliga", learning_history)
@@ -2327,6 +2174,16 @@ embedded_models = {
 }
 html = embed_learning_runtime(html, embedded_models, learning_history, learning_runtime_source)
 forecasts = {}
+for row in _load_json_file(WC_PREDICTIONS_FILE, {}).get("matches", {}).values():
+    if (row.get("locked") and row.get("checked") and row.get("winner")
+            and _dt_utc(row.get("created_at")) and _dt_utc(row.get("kickoff_time"))
+            and _dt_utc(row["created_at"]) < _dt_utc(row["kickoff_time"])):
+        forecasts[row["match_key"]] = {
+            "h": row["home_id"], "a": row["away_id"], "rec": row["winner"],
+            "rh": row["home_score"], "ra": row["away_score"], "at": row["created_at"],
+            "hp": row["home_win_pct"], "ap": row["away_win_pct"], "dp": row["draw_pct"],
+            "phg": row["expected_home_goals"], "pag": row["expected_away_goals"],
+        }
 for path in (PL_PREDICTIONS_FILE, LL_PREDICTIONS_FILE):
     forecasts.update(league_forecasts(_load_json_file(path, {})))
 html = html.replace("/*__FORECASTS__*/", "var FORECASTS=" + _script_json(forecasts) + ";")

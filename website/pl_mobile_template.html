@@ -231,7 +231,31 @@ table.tbl{width:100%;border-collapse:collapse;font-size:.65rem;white-space:nowra
 .fmr .fgl{color:var(--tm);font-size:.5rem;min-width:26px}
 /* AI learning */
 .aimetrics{display:grid;grid-template-columns:repeat(3,1fr);gap:.3rem;margin-bottom:.45rem}.aimetric{background:var(--cd);border:1px solid var(--bd);border-radius:var(--rs);padding:.45rem;min-width:0}.aimetric span{display:block;font-size:.48rem;color:var(--tm);font-weight:800;text-transform:uppercase}.aimetric b{display:block;font-size:.86rem;margin:.12rem 0;white-space:nowrap}.aimetric em{display:block;font-style:normal;font-size:.48rem;color:var(--tm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.aichart{background:var(--cd);border:1px solid var(--bd);border-radius:var(--r);padding:.5rem;margin-bottom:.5rem;overflow:hidden}.aichart-head{display:flex;align-items:flex-start;justify-content:space-between;gap:.5rem;margin-bottom:.2rem}.aichart-head b{display:block;font-size:.66rem}.aichart-head span{display:block;color:var(--tm);font-size:.52rem;margin-top:.08rem}.aichart-head em{font-style:normal;font-size:.56rem;font-weight:900;border-radius:999px;padding:.2rem .36rem;background:rgba(255,255,255,.06);white-space:nowrap}.aichart-head em.up{color:var(--g);background:rgba(0,255,135,.09)}.aichart-head em.down{color:var(--pk);background:rgba(233,0,82,.09)}.aichart-head em.flat{color:var(--cy);background:rgba(4,245,255,.08)}.aichart svg{width:100%;height:auto;aspect-ratio:320/116;display:block}.aichart .grid{stroke:rgba(255,255,255,.08);stroke-width:1}.aichart .line{fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.aichart .area{opacity:.15}.aichart .dot{stroke:var(--cd);stroke-width:2}.aichart .dot.up{fill:var(--g)}.aichart .dot.down{fill:var(--pk)}.aichart .dot.flat{fill:var(--cy)}.aichart .axis,.aichart .xl{fill:var(--tm);font-size:8px;font-weight:800}.aichart .xl{text-anchor:middle}.aichart-foot{display:flex;justify-content:space-between;color:var(--tm);font-size:.48rem;font-weight:800;margin-top:.1rem}
+.aichart{margin:18px 0}
+.chart-modes{display:flex;gap:4px;background:var(--cd);padding:4px;border-radius:8px}
+.chart-modes button{cursor:pointer;color:var(--tm);flex:1;min-height:38px;background:none;border:0;border-radius:6px;font-size:.83rem;font-weight:700}
+.chart-modes [aria-pressed=true]{background:var(--ch);color:var(--tx)}
+.aichart output{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;text-align:center;gap:6px;margin:16px 0;color:var(--tm);font-size:.77rem}
+.aichart output strong{font-size:.92rem;color:var(--tx)}
+.aichart output b{display:block;font-size:1.25rem;margin:4px 0}
+.aichart output :nth-child(2) b{color:var(--g)}
+.aichart output :nth-child(3) b{color:var(--cy)}
+.aichart .graph{cursor:crosshair}
+.aichart svg{display:block;width:100%;aspect-ratio:340/152;height:auto}
+.aichart .grid{stroke:var(--bd)}
+.aichart text{font-size:10px;fill:var(--tm)}
+.aichart .xl{text-anchor:middle}
+.aichart polyline{stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round;fill:none}
+.aichart circle{stroke:var(--dk);stroke-width:1.5}
+polyline.outcome-line{stroke:var(--g)}
+circle.outcome-line{fill:var(--g)}
+polyline.exact-line{stroke:var(--cy);stroke-dasharray:5 4}
+circle.exact-line{fill:var(--cy)}
+.aichart input{display:block;width:84%;margin-left:10%;height:34px;accent-color:var(--g);cursor:pointer}
+.test-row{border-bottom:1px solid var(--bd);padding:12px 0;font-size:.82rem}
+.test-row b{display:block;font-size:.89rem;margin-bottom:6px}
+.test-row span{display:flex;justify-content:space-between;color:var(--tm);gap:6px;padding:3px 0}
+.test-row strong{color:var(--tx)}
 .ailist{background:var(--cd);border:1px solid var(--bd);border-radius:var(--r);padding:.45rem;margin-bottom:.5rem}.aiitem{padding:.35rem 0;border-bottom:1px solid var(--bd)}.aiitem:last-child{border:none}.aiitem-top{display:flex;align-items:center;justify-content:space-between;gap:.5rem;font-size:.62rem}.aiitem-top b{font-size:.66rem}.aiitem-top span{color:var(--tm);font-size:.54rem}.aipct{font-weight:900;font-size:.62rem}.aibar{height:7px;background:rgba(255,255,255,.07);border-radius:999px;overflow:hidden;margin-top:.25rem}.aifill{height:100%;border-radius:999px}
 .aifactor .aiitem-top{align-items:flex-start}.aifactor small{display:block;color:var(--tm);font-size:.5rem;margin-top:.08rem}.ainote{font-size:.52rem;color:var(--tm);line-height:1.45;margin:-.15rem 0 .35rem}
 .aisrc{display:grid;grid-template-columns:1fr;gap:.3rem;margin-bottom:.5rem}.aisrc div{background:var(--cd);border:1px solid var(--bd);border-radius:var(--rs);padding:.45rem}.aisrc b{display:block;font-size:.62rem;color:var(--cy);margin-bottom:.12rem}.aisrc span{display:block;font-size:.55rem;color:var(--tm);line-height:1.45}
@@ -345,10 +369,8 @@ table.tbl{font-size:.82rem;width:100%}
 .aisrc .batch{display:block;margin:8px 0 0;color:var(--tx);font-size:.78rem}
 .aisrc .batch b{font-size:.78rem;color:var(--g)}
 .aichart,.aidays,.aisrc div,.ailist{border:none;background:none;padding:10px 0;margin:0}
-.aichart-head b,.aisrc b,.aiday-title b,.aiitem-top b,.aipct{font-size:.9rem}
-.aichart-head span,.aichart-head em,.aiday-title span,.aifactor small,.aiitem-top span{font-size:.76rem}
-.aichart-head{flex-wrap:wrap;padding-bottom:10px}
-.aichart svg{max-height:240px}
+.aisrc b,.aiday-title b,.aiitem-top b,.aipct{font-size:.9rem}
+.aiday-title span,.aifactor small,.aiitem-top span{font-size:.76rem}
 .aisrc span,.ainote{font-size:.85rem;line-height:1.6}
 .aisrc div{border-top:1px solid var(--bd);border-radius:0}
 .aisrc{gap:3px}
@@ -464,7 +486,7 @@ SOFTWARE.
 <nav class="bnav">
 <button class="nb a" onclick="sw(0)" id="n0"><svg class="ico" aria-hidden="true"><use href="#i-CalendarDays"></use></svg>Results</button>
 <button class="nb" onclick="sw(1)" id="n1"><svg class="ico" aria-hidden="true"><use href="#i-Target"></use></svg>Forecasts</button>
-<button class="nb" onclick="sw(2)" id="n2"><svg class="ico" aria-hidden="true"><use href="#i-Users"></use></svg>Compare</button>
+<button id="n2" hidden disabled></button>
 <button class="nb" onclick="sw(3)" id="n3"><svg class="ico" aria-hidden="true"><use href="#i-ChartNoAxesCombined"></use></svg>AI stats</button>
 </nav>
 <script>
@@ -615,9 +637,13 @@ function init(){
   D.tm=ld.tm;D.gw=ld.gw;D.fx=ld.fx;D.arch=!!ld.archive;
   initAfterData();
   var sGW=parseInt(sessionStorage.getItem("plGW"));
+  if(D.league==="wc"&&D.arch&&sessionStorage.getItem("wcArchiveVersion")!=="2026-final"){
+    sessionStorage.setItem("wcArchiveVersion","2026-final");sGW=0;
+  }
   var sGWDate=sessionStorage.getItem("plGWDate");
   D.sel=(sGW&&sGW>=1&&sGW<=D.gw.length&&sGWDate===todayKeyIL())?sGW:D.cur;
   var sTab=parseInt(sessionStorage.getItem("plTab"))||0;
+  if(sTab===2)sTab=0;
   var sSub=sessionStorage.getItem("plSub")!=null?parseInt(sessionStorage.getItem("plSub")):1;
   D.tab=sTab;D.sub=sSub;
   bSt();rGW();
@@ -1452,6 +1478,7 @@ function applyUpsetRadar(prob,radar){
 }
 
 function pred(hid,aid,gw,match){
+  if(D.league==="wc"&&D.arch)return archivedCupForecast(match);
   if(D.league!=="wc")return leagueForecast(match);
   var hs=tS(hid,5,gw,match),as=tS(aid,5,gw,match),ht=D.tm[hid]||{},at=D.tm[aid]||{};
   var neutral=D.league==="wc";
@@ -1577,8 +1604,8 @@ function rGW(){
 function sGW(g){D.sel=g;sessionStorage.setItem("plGW",g);sessionStorage.setItem("plGWDate",todayKeyIL());rGW();render();window.scrollTo(0,0)}
 function nGW(d){var n=D.sel+d;if(n>=1&&n<=D.gw.length)sGW(n)}
 function goToCur(){if(D.cur)sGW(D.cur)}
-function sw(i){D.tab=i;sessionStorage.setItem("plTab",i);for(var j=0;j<4;j++){$("t"+j).className="tab"+(j===i?" a":"");$("n"+j).className="nb"+(j===i?" a":"")}render();window.scrollTo(0,0)}
-function render(){autoFillDueGuesses();bSt(D.sel);if(D.tab===0)rRes();else if(D.tab===1)rGuess();else if(D.tab===2)rCmp();else rAI()}
+function sw(i){if(i===2)i=0;D.tab=i;sessionStorage.setItem("plTab",i);for(var j=0;j<4;j++){$("t"+j).className="tab"+(j===i?" a":"");$("n"+j).className="nb"+(j===i?" a":"")}render();window.scrollTo(0,0)}
+function render(){autoFillDueGuesses();bSt(D.sel);if(D.tab===0)rRes();else if(D.tab===1)rGuess();else rAI()}
 function gFix(){return D.fx.filter(function(f){return f.e===D.sel}).sort(function(a,b){return(a.ko||"").localeCompare(b.ko||"")})}
 function fKO(ko){try{return new Date(ko).toLocaleString("en-GB",{timeZone:"Asia/Jerusalem",weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}catch(e){return""}}
 function wcIsraelDateKey(ko){
@@ -1605,6 +1632,7 @@ function wcSortAndDays(fix){
 function isPlaceholderTeam(id){var t=D.tm[id]||{};return D.league==="wc"&&!!t.ph}
 function isLockedMatch(m){return D.league==="wc"&&(isPlaceholderTeam(m.h)||isPlaceholderTeam(m.a))}
 function aiReadyMatch(m){
+  if(D.league==="wc"&&D.arch)return !!archivedCupForecast(m);
   return D.league==="wc"?guessReadyMatch(m):!!leagueForecast(m);
 }
 function guessReadyMatch(m){
@@ -1616,6 +1644,7 @@ function guessReadyMatch(m){
   return true;
 }
 function lockedMatchNote(m){
+  if(D.league==="wc"&&D.arch)return '<div class="locknote">No pre-match forecast saved</div>';
   if(D.league!=="wc")return '<div class="locknote">'+(m.fin||m.st?'No verified forecast':m.ko?'Forecast pending':'Kickoff to be confirmed')+'</div>';
   if(isLockedMatch(m))return'<div class="locknote">AI prediction opens only after the real national teams are known. Placeholder knockout slots are not guessed.</div>';
   return'<div class="locknote">AI prediction opens 36 hours before kickoff, after fresher results and live context are available.</div>';
@@ -1623,7 +1652,9 @@ function lockedMatchNote(m){
 function wcPhase(f){
   if(D.league!=="wc")return{key:"league",label:D.gwl||"GW",result:3,exact:5};
   if(f.grp)return{key:"group",label:"Group "+f.grp,result:1,exact:3};
-  var e=+(f.e||0);
+  // Multiple knockout stages can share one Israel calendar day.
+  var stage={final:35,third:34,semi:32,quarter:28,r16:25,r32:18};
+  var e=stage[f.stage]||+(f.e||0);
   if(e>=35)return{key:"final",label:"Final",result:8,exact:15};
   if(e===34)return{key:"third",label:"3rd Place",result:5,exact:10};
   if(e>=32)return{key:"semi",label:"Semifinal",result:5,exact:10};
@@ -1910,7 +1941,7 @@ function leagueFixtures(ms){
   return h;
 }
 function rRes(){
-  var c=$("t0"),ms=gFix(),savedScroll=wcBracketCaptureScroll(),h=D.league==="wc"?'<div class="sec">Results - '+(D.gwl||"GW")+D.sel+'</div>':leagueFixtures(ms);
+  var c=$("t0"),ms=gFix(),savedScroll=wcBracketCaptureScroll(),h=D.league==="wc"?'<div class="sec">World Cup 2026 · '+(D.gwl||"GW")+D.sel+'</div>':leagueFixtures(ms);
   if(!ms.length)h+='<div class="emp">No fixtures</div>';
   if(D.league==="wc")ms.forEach(function(m){
     var hm=T(m.h),am=T(m.a),hs=m.hs!=null?m.hs:"-",as=m.as!=null?m.as:"-",isLive=m.st&&!m.fin;
@@ -2068,9 +2099,9 @@ function rankedForecasts(slate,gg){
   var list=slate.leaders,wc=D.league==="wc",n=slate.shortlist.length;
   if(!list.length)return wc?'':'<div class="ainote">Saved match forecasts · no locked shortlist</div>';
   var early=list.some(function(x){return x.p.preview});
-  var title=wc?'World Cup':early?'Early':'Locked';
+  var title=wc?'Archive':early?'Early':'Locked';
   var note=n?n+' of '+list.length+' at '+SHORTLIST_MIN+'%+':'No qualifying forecasts at '+SHORTLIST_MIN+'%+';
-  var h='<section class="bb"><div class="section-heading"><h5>'+title+' · Top '+list.length+'</h5>'+(wc?'':'<span>'+note+'</span>')+'</div>';
+  var h='<section class="bb"><div class="section-heading"><h5>'+title+(wc?' · '+list.length+' forecasts':' · Top '+list.length)+'</h5>'+(wc?'':'<span>'+note+'</span>')+'</div>';
   h+='<div class="rank-labels"><span>Predicted score</span><span>Outcome chance</span></div>';
   var finished=0,you=0,ai=0;
   list.forEach(function(x,i){
@@ -2092,6 +2123,10 @@ function rankedForecasts(slate,gg){
       (p.phg!=null&&p.pag!=null?'<div>Expected goals <b>'+p.phg+' : '+p.pag+'</b></div>':'')+
       (p.form?'<div>Recent form · points won <b>'+p.form[0]+'% : '+p.form[1]+'%</b></div>':'')+
       (p.conflict>0?'<div>Form and table position disagree</div>':'')+
+      (p.elo?'<div>Team strength · Elo <b>'+p.elo.join(' : ')+'</b></div>':'')+
+      (!wc&&(p.elo||p.absence)?'<div>Reported absences <b>'+(p.absence?p.absence.counts.join(' : ')+' · '+p.absence.source:'No report')+'</b></div>':'')+
+      (p.absence?'<div>Absence trial · '+forecastTime(p.absence.at)+' <b>'+p.absence.score.join('-')+'</b></div>':'')+
+      (p.xi?'<div>XI trial · '+forecastTime(p.xi.at)+' <b>'+p.xi.score.join('-')+'</b></div>':'')+
       '<div>Your pick <b>'+(g.w?({home:home.s,draw:"Draw",away:away.s})[g.w]:'–')+(g.hs!=null&&g.as!=null?' '+g.hs+'-'+g.as:'')+'</b></div></div></details>';
   });
   if(finished)h+='<div class="rank-total">'+(wc?'Top outcomes':SHORTLIST_MIN+'%+ outcomes')+' <b>You '+you+'/'+finished+'</b> <b>AI '+ai+'/'+finished+'</b></div>';
@@ -2292,26 +2327,90 @@ function aiModelStatus(lgData,modelCmp){
       '<div class="aimetric"><span>'+(D.league==="wc"?"Data complete":"Squad coverage")+'</span><b>'+completeLabel+'</b><em>'+completeNote+'</em></div>'+
     '</div>';
 }
-function aiTrendChart(rows,gwLbl,lgCol){
-  var rs=normAIRows(rows);
-  if(!rs.length)return '';
-  var left=24,right=302,top=14,bottom=92,w=right-left,h=bottom-top;
-  function x(i){return rs.length===1?(left+right)/2:left+(i*w/(rs.length-1))}
-  function y(v){return bottom-Math.max(0,Math.min(100,v))*h/100}
-  var pts=rs.map(function(r,i){return{x:x(i),y:y(r.accuracy_pct),r:r,i:i}});
-  var d=pts.map(function(p,i){return(i?'L':'M')+p.x.toFixed(1)+' '+p.y.toFixed(1)}).join(' ');
-  var area=d+' L '+pts[pts.length-1].x.toFixed(1)+' '+bottom+' L '+pts[0].x.toFixed(1)+' '+bottom+' Z';
-  var grid=[0,50,100].map(function(v){var yy=y(v).toFixed(1);return'<line class="grid" x1="'+left+'" y1="'+yy+'" x2="'+right+'" y2="'+yy+'"></line><text class="axis" x="2" y="'+(+yy+3)+'">'+v+'%</text>'}).join('');
-  var tickEvery=Math.max(1,Math.ceil(rs.length/6));
-  var labels=pts.map(function(p,i){return((i%tickEvery===0&&i<pts.length-1-tickEvery/2)||i===pts.length-1)?'<text class="xl" x="'+p.x.toFixed(1)+'" y="110">'+gwLbl+p.r.gw+'</text>':''}).join('');
-  var dots=pts.map(function(p,i){
-    var prev=i?rs[i-1].accuracy_pct:p.r.accuracy_pct,cls=Math.abs(p.r.accuracy_pct-prev)<.05?'flat':p.r.accuracy_pct>prev?'up':'down';
-    return'<circle class="dot '+cls+'" cx="'+p.x.toFixed(1)+'" cy="'+p.y.toFixed(1)+'" r="4"><title>'+gwLbl+p.r.gw+': '+p.r.accuracy_pct+'% ('+p.r.correct_winner+'/'+p.r.total+' games)</title></circle>';
-  }).join('');
-  var last=rs[rs.length-1],prev=rs.length>1?rs[rs.length-2]:null,dayDelta=prev?last.accuracy_pct-prev.accuracy_pct:null;
-  var cls=dayDelta==null||Math.abs(dayDelta)<.05?'flat':dayDelta>0?'up':'down';
-  var trendText=dayDelta==null?'First point':(dayDelta>=0?'+':'')+dayDelta.toFixed(1)+' pp vs prev';
-  return'<div class="sec" style="margin-bottom:.25rem">Outcome accuracy</div><div class="aichart"><div class="aichart-head"><div><b>'+(gwLbl==='Day'?'Daily hit rate':gwLbl+' hit rate')+'</b><span>'+rs.length+' points · latest '+last.correct_winner+'/'+last.total+' outcomes</span></div><em class="'+cls+'">'+trendText+'</em></div><svg viewBox="0 0 320 116" aria-label="AI accuracy trend">'+grid+'<path class="area" d="'+area+'" style="fill:'+lgCol+'"></path><path class="line" d="'+d+'" style="stroke:'+lgCol+'"></path>'+dots+labels+'</svg></div>';
+var trendWindow=1,trendSelection=null,trendKey="";
+function trendRows(rows,windowSize){
+  var verified=normAIRows(rows);
+  return verified.map(function(row,i){
+    var slice=verified.slice(Math.max(0,i-windowSize+1),i+1);
+    return Object.assign({gw:row.gw,first:slice[0].gw},aiOverall(slice));
+  });
+}
+function chartEvent(event){
+  if(event.target.type==="range")trendSelection=+event.target.value;
+  else trendWindow=+event.target.value;
+  var chart=$("trend-plot"),rows=chart._rows;
+  updateTrend(chart,rows,chart.dataset.label);
+}
+function inspectTrend(event){
+  var chart=$("trend-plot"),rect=chart.querySelector("svg").getBoundingClientRect();
+  var x=(event.clientX-rect.left)*340/rect.width;
+  trendSelection=Math.max(0,Math.min(chart._rows.length-1,Math.round((x-35)/285*(chart._rows.length-1))));
+  updateTrend(chart,chart._rows,chart.dataset.label);
+}
+function updateTrend(chart,rows,label){
+  var display=trendData(rows,label);
+  chart.querySelector(".graph").innerHTML=display.svg;
+  chart.querySelector("output").innerHTML=display.summary;
+  chart.querySelector("input").value=display.index;
+  chart.querySelectorAll("button").forEach(function(b){b.setAttribute("aria-pressed",String(+b.value===trendWindow))});
+}
+function trendData(rows,label){
+  var series=trendRows(rows,trendWindow),last=series.length-1;
+  var index=trendSelection==null?last:Math.min(last,trendSelection);
+  var selected=series[index];
+  function x(i){return last?35+285*i/last:177}
+  function y(v){return 125-v*1.1}
+  var grid=[0,25,50,75,100].map(function(v){
+    return '<line class="grid" x1="35" y1="'+y(v)+'" x2="320" y2="'+y(v)+'"/><text class="axis" x="0" y="'+(y(v)+3)+'">'+v+'%</text>';
+  }).join("");
+  var ticks=series.map(function(r,i){
+    var step=Math.ceil(series.length/6);
+    return i===last||i%step===0&&i<last-step/2?'<text class="xl" x="'+x(i)+'" y="144">'+label+r.gw+'</text>':"";
+  }).join("");
+  function plot(field,cls){
+    var points=series.map(function(r,i){return x(i)+","+y(r[field])}).join(" ");
+    return '<polyline class="'+cls+'" points="'+points+'"/><circle class="'+cls+'" cx="'+x(index)+'" cy="'+y(selected[field])+'" r="4"/>';
+  }
+  var span=label+selected.first+(selected.first===selected.gw?'':' to '+label+selected.gw);
+  function stat(title,count,percent){
+    return '<span>'+title+'<b>'+percent+'%</b>'+count+' / '+selected.total+'</span>';
+  }
+  return {index:index,summary:'<strong>'+span+'</strong>'+stat('Outcome',selected.correct_winner,selected.accuracy_pct)+stat('Exact score',selected.correct_score,selected.score_acc_pct),
+    svg:'<svg viewBox="0 0 340 152" role="img" aria-label="Outcome and exact score accuracy">'+grid+ticks+
+      '<line x1="'+x(index)+'" x2="'+x(index)+'" y1="10" y2="125" stroke="var(--tm)" stroke-dasharray="3 4"/>'+
+      plot("accuracy_pct","outcome-line")+plot("score_acc_pct","exact-line")+'</svg>'};
+}
+function aiTrendChart(rows,label){
+  if(!rows.length)return '';
+  var key=[D.league,D.plSeason,D.llSeason,D.sel,rows.length].join(":");
+  if(key!==trendKey){
+    trendKey=key;
+    var found=rows.findIndex(function(r){return r.gw===D.sel});
+    trendSelection=found<0?null:found;
+  }
+  var view=trendData(rows,label);
+  function mode(n,name){
+    return '<button onclick="chartEvent(event)" value="'+n+'" aria-pressed="'+(trendWindow===n)+'">'+name+'</button>';
+  }
+  return '<section class="aichart" id="trend-plot" data-label="'+label+'"><div class="chart-modes">'+
+    mode(1,label==="Day"?"By day":"By round")+mode(5,label==="Day"?"5-day trend":"5-round trend")+'</div>'+
+    '<output aria-live="polite">'+view.summary+'</output><div class="graph" onclick="inspectTrend(event)">'+view.svg+'</div>'+
+    '<input type="range" aria-label="Inspect round" min="0" max="'+(rows.length-1)+'" value="'+view.index+'" oninput="chartEvent(event)"'+(rows.length<2?' disabled':'')+'></section>';
+}
+function signalTests(tests){
+  if(!tests)return "";
+  var h='<div class="sec">Matched tests</div><div class="ainote">Same games, before and after each change. The squad tests do not alter locked picks.</div>';
+  [["strength","Team strength · Elo"],["absences","Absences at lock"],["late_absences","Absences after lock"],["lineups","Confirmed starting XI"]].forEach(function(pair){
+    var report=tests[pair[0]];
+    if(!report)return;
+    h+='<div class="test-row"><b>'+pair[1]+' · '+report.total+' games</b>';
+    if(report.total){
+      h+='<span>Outcome <strong>'+report.active.winner_correct+' → '+report.trial.winner_correct+'</strong></span>'+
+        '<span>Exact score <strong>'+report.active.exact_correct+' → '+report.trial.exact_correct+'</strong></span>';
+    }else h+='<span>Waiting for verified results</span>';
+    h+='</div>';
+  });
+  return h;
 }
 function aiSeasonEmptyState(leagueName,season,archived,rows){
   if(rows&&rows.length)return'';
@@ -2362,7 +2461,7 @@ function rAI(){
     h+='<div class="aihero"><div>Correct outcome<strong>'+acc+'%</strong><span>'+overall.correct_winner+' of '+tot+' matches</span></div>'+
       '<div>Exact score<strong>'+overall.score_acc_pct+'%</strong><span>'+overall.correct_score+' of '+tot+' matches</span></div></div>';
     if(focus)h+='<div class="focus-line"><b>'+(focus.gw===D.sel?'Selected ':'Latest ')+gwLbl+focus.gw+'</b><span>'+focus.correct_winner+'/'+focus.total+' outcomes · '+focus.correct_score+'/'+focus.total+' exact</span></div>';
-    h+=aiTrendChart(rows,gwLbl,lgCol);
+    h+=aiTrendChart(rows,gwLbl);
   }else{
     h+=aiSeasonEmptyState(isPL?'Premier League':isWC?'World Cup':'La Liga',selectedSeason,D.arch,rows)||'<div class="emp">No verified results yet</div>';
   }
@@ -2381,13 +2480,15 @@ function rAI(){
     }
     h+=(isPL?'Premier League fixtures and scores. Fantasy Premier League goalkeeper data when available.':'La Liga fixtures and scores, with API-Football and cached results as fallbacks.')+
       ' Recent form, goals, home and away records, standings, clean sheets, draws and previous meetings.</span></div>'+
-      '<div><b>How the score is picked</b><span>The model combines goal probabilities (Poisson) with team factors, then adjusts for draws and conflicting signals. The percentage is for the outcome, not the exact score. Lineups, injuries and betting odds do not adjust these league forecasts.</span></div>'+
+      '<div><b>How the score is picked</b><span>Goal probabilities and team factors are adjusted by Elo, a club rating updated after each result against the strength of the opponent. Forecast percentages refer to the outcome, not the exact score.</span></div>'+
+      '<div><b>Squad tests</b><span>'+(isPL?'FPL and API-Football':'API-Football')+' absences reported before and after lock are tested separately. ESPN starting lineups are checked separately before kickoff against starters from the previous two games.</span></div>'+
       '<div><b>Learning'+(trainedMatches&&!D.arch?' · '+trainedMatches+' matches':'')+'</b><span>After results are verified, new locked forecasts update factor weights, scoring rates and draw estimates. Early forecasts do not count. Trial picks are measured separately.</span>'+updated+'</div>';
   }
   h+='</div>';
-  if(!D.arch&&!isWC)h+=aiTrial((lgData.trial_by_season||{})[selectedSeason]);
+  if(!D.arch&&!isWC)h+=signalTests((lgData.signal_tests||{})[selectedSeason]);
   var detailsOpen=c.querySelector&&c.querySelector(".model-details[open]");
   h+='<details class="model-details"'+(detailsOpen?' open':'')+'><summary>Model details</summary>'+aiModelStatus(lgData,modelCmp);
+  if(!D.arch&&!isWC)h+=aiTrial((lgData.trial_by_season||{})[selectedSeason]);
   if(isWC&&cal){
     h+='<div class="sec" style="margin-bottom:.25rem">Learning Adjustments</div><div class="aimetrics">';
     h+='<div class="aimetric"><span>Goal pace</span><b>'+Number(cal.goal_mult||1).toFixed(2)+'x</b><em>'+(meta.avg_pred_goals!=null?'pred '+meta.avg_pred_goals+' / actual '+meta.avg_actual_goals:'calibrates totals')+'</em></div>';
@@ -2401,7 +2502,7 @@ function rAI(){
     var mxW=ents[0][1]||0.1;
     h+='<div class="sec" style="margin-bottom:.25rem">What Drives The Pick</div><div class="ainote">'+(hasOwnWeights?'Learned weights, not individual contributions to accuracy.':'Base factor weights are shown until this league has enough completed learned rows.')+'</div><div class="ailist">';
     ents.forEach(function(e,i){
-      var pct=+(e[1]*100).toFixed(1),rel=e[1]/mxW,col=rel>.72?lgCol:rel>.45?'var(--cy)':'rgba(168,154,173,.8)',tone=uniform&&e[0]==="strength"?"Same rating for every club":"Model weight";
+      var pct=+(e[1]*100).toFixed(1),rel=e[1]/mxW,col=rel>.72?lgCol:rel>.45?'var(--cy)':'rgba(168,154,173,.8)',tone=uniform&&e[0]==="strength"?"Base rating flat · Elo applied separately":"Model weight";
       h+='<div class="aiitem aifactor"><div class="aiitem-top"><div><b>'+(i+1)+'. '+(_aiFL[e[0]]||e[0])+'</b><small>'+tone+'</small></div><div class="aipct" style="color:'+col+'">'+pct+'%</div></div><div class="aibar"><div class="aifill" style="width:'+Math.max(5,Math.round(rel*100))+'%;background:'+col+'"></div></div></div>';
     });
     h+='</div>';
@@ -2409,6 +2510,8 @@ function rAI(){
   h+='</details>';
   if(rows.length)h+=aiDayBreakdown(rows,gwLbl,lgCol);
   c.innerHTML=h;
+  var plot=c.querySelector&&c.querySelector("#trend-plot");
+  if(plot)plot._rows=rows;
   if(_aiChartAcc){_aiChartAcc.destroy();_aiChartAcc=null}
   if(_aiChartW){_aiChartW.destroy();_aiChartW=null}
 }

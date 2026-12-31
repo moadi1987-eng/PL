@@ -31,7 +31,15 @@ function mergeForecasts(rows){
   Object.keys(rows||{}).forEach(function(key){
     if(!/^(pl|laliga):[0-9-]+:\d+$/.test(key))return;
     var old=FORECASTS[key],next=rows[key];
-    if(!next||old&&!old.preview)return;
+    if(!next)return;
+    if(old&&!old.preview){
+      // A confirmed XI can arrive later. It cannot change the published pick.
+      if(!next.preview&&next.h===old.h&&next.a===old.a&&next.gw===old.gw&&next.at===old.at){
+        if(!old.xi&&next.xi)old.xi=next.xi;
+        if(!old.absence&&next.absence)old.absence=next.absence;
+      }
+      return;
+    }
     if(next.preview&&!(Date.parse(next.at)<Date.parse(next.lockAt)))return;
     if(next.preview&&old&&Date.parse(next.at)>=Date.parse(old.lockAt))return;
     if(next.preview&&old&&!(Date.parse(next.at)>Date.parse(old.at)))return;
@@ -57,12 +65,22 @@ function leagueForecast(match){
     "Home "+row.hp+"% | Draw "+row.dp+"% | Away "+row.ap+"%",
     "Expected goals: "+row.phg+" - "+row.pag];
   if(row.form)reasons.push("Recent form (points): "+row.form[0]+"% / "+row.form[1]+"%");
+  if(row.elo)reasons.push("Team strength (Elo): "+row.elo.join(" / "));
+  if(row.absence)reasons.push(row.absence.source+" absences: "+row.absence.counts.join(" / ")+" · trial "+row.absence.score.join("-"));
+  if(row.xi)reasons.push("Confirmed XI trial: "+row.xi.score.join("-")+" · "+forecastTime(row.xi.at));
   if(row.conflict>0)reasons.push("Form and league position disagree");
   return Object.assign({},row,{preview:!!early,reasons:reasons});
 }
 function lockedForecast(match){
   var row=leagueForecast(match);
   return row&&!row.preview?row:null;
+}
+function archivedCupForecast(match){
+  if(!match||typeof FORECASTS==="undefined")return null;
+  var p=FORECASTS["wc:2026:"+match.id];
+  if(!p||p.h!==match.h||p.a!==match.a)return null;
+  return Object.assign({},p,{reasons:["Archived forecast · "+forecastTime(p.at),
+    "Home "+p.hp+"% | Draw "+p.dp+"% | Away "+p.ap+"%"]});
 }
 function forecastBanner(slate){
   var early=slate.all.filter(function(x){return x.p.preview});
@@ -102,6 +120,7 @@ function roundForecasts(ms,gw){
   return {all:all,shortlist:shortlist,leaders:leaders,rank:rank,byId:byId};
 }
 function forecastNote(ms){
+  if(D.league==="wc"&&D.arch)return "No pre-match forecasts saved for this day";
   if(D.league==="wc")return "Predictions unlock 36 hours before kickoff, after real teams are known";
   return ms.every(function(m){return m.fin||m.st})?"No verified forecasts":"Forecast pending";
 }

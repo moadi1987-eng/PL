@@ -129,6 +129,19 @@ jobs:
               write_output("true")
               raise SystemExit(0)
 
+          # A quiet pre-match window still needs a build to record announced XIs.
+          with open("live.json", encoding="utf-8") as f:
+              saved = json.load(f)
+          for catalog in ("pl_seasons", "ll_seasons"):
+              for match in saved.get(catalog, {}).get("2026-27", {}).get("fix", []):
+                  if not match.get("ko") or match.get("st") or match.get("fin"):
+                      continue
+                  kickoff = datetime.datetime.fromisoformat(match["ko"].replace("Z", "+00:00"))
+                  if 0 < (kickoff - now).total_seconds() <= 75 * 60:
+                      print("Pre-match lineup window")
+                      write_output("true")
+                      raise SystemExit(0)
+
           total_live = pl_live + ll_live + max(wc_live, wc_live_fifa)
           if total_live:
               print(f"TOTAL LIVE: {total_live} - updating")

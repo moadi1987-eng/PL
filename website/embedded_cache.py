@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 
 def load_embedded_json_variable(path, variable):
@@ -30,8 +31,12 @@ def pl_season_data(cache, fpl, official):
     return {"2025-26": archive, "2026-27": official}
 
 
-def load_world_cup_archive(path):
-    archive = load_embedded_json_variable(path, "EMBEDDED_WC")
+def load_world_cup_archive(path=None):
+    if path is None:
+        # Final ESPN/FIFA tournament snapshot recovered from commit c46b98a0.
+        archive = json.loads(Path(__file__).with_name("wc_2026_archive.json").read_text(encoding="utf-8"))
+    else:
+        archive = load_embedded_json_variable(path, "EMBEDDED_WC")
     teams = archive.get("teams") if isinstance(archive, dict) else None
     gameweeks = archive.get("gws") if isinstance(archive, dict) else None
     fixtures = archive.get("fix") if isinstance(archive, dict) else None
@@ -44,6 +49,10 @@ def load_world_cup_archive(path):
         and len(fixtures) == 104
         and archive.get("archive") is True
         and all(isinstance(row, dict) and row.get("fin") is True for row in fixtures)
+        and len({m["id"] for m in fixtures}) == 104
+        and {m["e"] for m in fixtures} == set(range(1, 34))
+        and all(str(m["h"]) in teams and str(m["a"]) in teams and
+                all(isinstance(m.get(k), int) and m[k] >= 0 for k in ("hs","as")) for m in fixtures)
     )
     if not valid:
         raise ValueError("invalid cached World Cup archive")

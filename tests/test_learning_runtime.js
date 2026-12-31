@@ -364,6 +364,15 @@ assert.match(dashboard, /Correct outcome<strong>50%.*5 of 10 matches/);
 assert.match(dashboard, /Exact score<strong>20%.*2 of 10 matches/);
 assert.match(dashboard, /Last update.*31 Dec.*00:34 Israel.*7 matches/);
 assert.match(dashboard, /Fantasy Premier League/);
+const historyRows = aiRenderContext.LEARNING_HISTORY.pl.gw_results;
+const rolling = aiRenderContext.trendRows(historyRows, 5);
+assert.equal(rolling[1].accuracy_pct, 50);
+assert.equal(rolling[1].score_acc_pct, 20);
+assert.equal(rolling[1].total, 10);
+assert.equal(aiRenderContext.trendRows(historyRows, 1)[1].score_acc_pct, 11.1);
+assert.match(dashboard, /aria-label="Inspect round"/);
+assert.match(dashboard, /class="exact-line"/);
+assert.doesNotMatch(template, /<button[^>]+onclick="sw\(2\)"/);
 assert.doesNotMatch(renderAi('pl', '2025-26', true), /Last update/);
 const pairedBox = {winner_correct:3, exact_correct:1, points:14, outcome_brier:.62};
 aiRenderContext.LEARNING_HISTORY.pl.trial_by_season = {

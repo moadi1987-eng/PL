@@ -33,6 +33,15 @@ def league_forecasts(store):
             "form": [round(features[side]["form"] * 100) for side in ("home", "away")],
             "conflict": row.get("form_conflict", 0),
         }
+        if row.get("elo"):
+            result[key]["elo"] = row["elo"]
+        tests = {"absence": row.get("absence_test") or store.get("absence_updates", {}).get(key),
+                 "xi": store.get("lineup_trials", {}).get(key)}
+        for label, test in tests.items():
+            if test:
+                result[key][label] = {"counts": test["counts"], "source": test["source"],
+                                      "score": [test["pick"]["home_score"], test["pick"]["away_score"]],
+                                      "at": test["at"]}
         if key in previews:
             result[key].update(preview=True, at=row["created_at"], lockAt=row["lock_at"],
                                slate=row["round_preview"])
